@@ -73,9 +73,14 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 .grow{flex:1;min-width:0}
 .t{font-size:18px;font-weight:650}
 .s{font-size:13px;color:var(--sub);word-break:break-all;margin-top:2px}
+.addr{font-size:17px;font-weight:600;color:var(--tx);word-break:break-all;margin-top:4px;line-height:1.3}
+.addr.xl{font-size:25px;font-weight:700;background:var(--soft);padding:12px 14px;border-radius:16px;line-height:1.35}
 .chip{background:var(--ok);color:var(--okt);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
 .chip.old{background:var(--old);color:var(--oldt)}
-.x{background:none;border:0;color:var(--sub);font-size:19px;padding:8px}
+.x{background:none;border:0;color:var(--sub);font-size:19px;padding:6px}
+.modalbg{position:fixed;inset:0;background:rgba(10,10,30,.55);display:flex;align-items:flex-end;justify-content:center;z-index:8;padding:12px}
+.sheet{width:100%;max-width:520px;background:var(--card);border-radius:24px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.sheet h2{margin:0 0 6px;font-size:19px}
 .empty{padding:26px 16px;text-align:center;color:var(--sub);font-size:14px}
 
 /* इनबॉक्स */
@@ -145,11 +150,24 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
     <button class="icbtn" id="copyAddr">📋 पता कॉपी</button>
   </div>
   <div class="big" id="inTitle"></div>
-  <div class="s" id="inAddr" style="margin:0 2px 14px"></div>
+  <div class="addr xl" id="inAddr" style="margin:2px 2px 16px"></div>
   <button class="btn refresh" id="refresh"><span class="spin">🔄</span><span>OTP दोबारा प्राप्त करें</span></button>
   <div style="height:16px"></div>
   <div class="card" id="msgs"></div>
   <div class="note">पहले प्राप्त किए OTP यहाँ सेव रहते हैं, भले ही 48 घंटे बाद PNTR से संदेश मिट जाएँ।</div>
+</div>
+
+<div id="modal" class="modalbg hide">
+  <div class="sheet">
+    <h2>✏️ नाम और नंबर बदलें</h2>
+    <div class="addr" id="eAddr" style="margin-bottom:14px"></div>
+    <div class="two">
+      <div><label>नाम</label><input class="f" id="eName"></div>
+      <div><label>नंबर</label><input class="f" id="eNum" inputmode="numeric"></div>
+    </div>
+    <button class="btn" id="eSave">✔️ अपडेट करें</button>
+    <button class="icbtn" id="eCancel" style="width:100%;margin-top:10px;box-shadow:none">रद्द करें</button>
+  </div>
 </div>
 
 <div id="toast"></div>
@@ -173,6 +191,10 @@ async function api(path,opt={}){
 }
 function rand(n){const c='abcdefghijklmnopqrstuvwxyz0123456789';const a=new Uint32Array(n);crypto.getRandomValues(a);return [...a].map(v=>c[v%c.length]).join('')}
 const nextNum=()=>items.reduce((m,x)=>Math.max(m,parseInt(x.num)||0),0)+1;
+
+/* ---- नाम: जो आखिरी बार लिखा, वही याद रहे ---- */
+try{const nm=localStorage.getItem('nm');if(nm!==null)$('fName').value=nm}catch(e){}
+$('fName').addEventListener('input',()=>{try{localStorage.setItem('nm',$('fName').value)}catch(e){}});
 
 /* ---- पासवर्ड: सही होते ही अपने-आप खुले ---- */
 let timer=null,busy=false;
@@ -203,8 +225,9 @@ function render(){
   $('list').innerHTML=items.length?items.map(it=>`
     <div class="row" data-id="${esc(it.id)}">
       <div class="av">${esc(it.num)}</div>
-      <div class="grow"><div class="t">${esc(it.name)} — ${esc(it.num)}</div><div class="s">${esc(it.addr)}</div></div>
+      <div class="grow"><div class="t" style="font-size:20px">${esc(it.name)} — ${esc(it.num)}</div><div class="addr">${esc(it.addr)}</div></div>
       <span class="chip">सेव है</span>
+      <button class="x" data-e="${esc(it.id)}" aria-label="बदलें">✏️</button>
       <button class="x" data-d="${esc(it.id)}" aria-label="हटाएँ">🗑️</button>
     </div>`).join(''):'<div class="empty">ऊपर से अपना पहला ईमेल जोड़ें ✨</div>';
 }
@@ -229,7 +252,24 @@ $('saveBtn').onclick=async()=>{
     $('fUser').value='';$('fNum').value='';$('err').textContent='';render();toast('सेव हो गया ✓');
   }catch(e){$('err').textContent=e.message}
 };
+let editId=null;
+const closeEdit=()=>{$('modal').classList.add('hide');editId=null};
+$('eCancel').onclick=closeEdit;
+$('modal').onclick=e=>{if(e.target===$('modal'))closeEdit()};
+$('eSave').onclick=async()=>{
+  if(!editId)return;
+  try{
+    items=await api('/api/items',{method:'PUT',body:JSON.stringify({id:editId,name:$('eName').value.trim(),num:$('eNum').value.trim()})});
+    render();closeEdit();toast('अपडेट हो गया ✓');
+  }catch(e){toast(e.message)}
+};
 $('list').onclick=async e=>{
+  const ed=e.target.closest('[data-e]');
+  if(ed){
+    const it=items.find(x=>x.id===ed.dataset.e);if(!it)return;
+    editId=it.id;$('eAddr').textContent=it.addr;$('eName').value=it.name;$('eNum').value=it.num;
+    $('modal').classList.remove('hide');return;
+  }
   const d=e.target.closest('[data-d]');
   if(d){if(confirm('यह ईमेल और उसके सेव OTP हटाएँ?')){items=await api('/api/items?id='+encodeURIComponent(d.dataset.d),{method:'DELETE'});render()}return}
   const r=e.target.closest('[data-id]');

@@ -73,6 +73,17 @@ export default {
         return J(items);
       }
 
+      if (url.pathname === "/api/items" && req.method === "PUT") {
+        const { id, name, num } = await req.json();
+        const items = await getItems(env);
+        const it = items.find((x) => x.id === id);
+        if (!it) return J({ error: "यह ईमेल नहीं मिला" }, 404);
+        if (name !== undefined) it.name = String(name || "फोन").slice(0, 40);
+        if (num !== undefined && String(num).trim() !== "") it.num = String(num).trim().slice(0, 12);
+        await env.SAVED.put("items", JSON.stringify(items));
+        return J(items);
+      }
+
       if (url.pathname === "/api/items" && req.method === "DELETE") {
         const id = url.searchParams.get("id");
         const items = (await getItems(env)).filter((x) => x.id !== id);
