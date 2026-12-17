@@ -65,16 +65,25 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 .hint{font-size:12px;color:var(--sub);margin:8px 2px 0}
 
 /* सूची */
-.row{display:flex;align-items:center;gap:13px;padding:15px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:.15s}
+.row{padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:.15s}
 .row:last-child{border-bottom:0}
 .row:active{background:var(--soft)}
-.av{width:50px;height:50px;border-radius:16px;flex:none;display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;
+.itop{display:flex;align-items:center;gap:10px}
+.itop .t{flex:1;min-width:0;font-size:18px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.addr1{font-size:14px;font-weight:600;color:var(--tx);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:4px 0 0 46px}
+.arrow{width:34px;height:34px;border:0;border-radius:11px;background:var(--soft);color:var(--sub);font-size:15px;flex:none;transition:.2s}
+.row.open .arrow{transform:rotate(180deg)}
+.acts{display:none;gap:8px;margin:10px 0 2px}
+.row.open .acts{display:flex}
+.mini{flex:1;border:0;border-radius:12px;padding:9px 6px;background:var(--soft);color:var(--tx);font-size:14px;font-weight:600}
+.mini.del{color:var(--bad)}
+.av{width:36px;height:36px;border-radius:12px;flex:none;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px;
   background:linear-gradient(135deg,var(--ac),var(--ac2))}
 .grow{flex:1;min-width:0}
 .t{font-size:18px;font-weight:650}
 .s{font-size:13px;color:var(--sub);word-break:break-all;margin-top:2px}
 .addr{font-size:17px;font-weight:600;color:var(--tx);word-break:break-all;margin-top:4px;line-height:1.3}
-.addr.xl{font-size:25px;font-weight:700;background:var(--soft);padding:12px 14px;border-radius:16px;line-height:1.35}
+.addr.xl{font-size:25px;font-weight:700;color:#fff;background:linear-gradient(135deg,#0ea5e9,#6366f1 60%,#8b5cf6);padding:16px 16px;border-radius:20px;line-height:1.35;text-align:center;box-shadow:0 10px 24px rgba(99,102,241,.4)}
 .chip{background:var(--ok);color:var(--okt);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
 .chip.old{background:var(--old);color:var(--oldt)}
 .x{background:none;border:0;color:var(--sub);font-size:19px;padding:6px}
@@ -224,11 +233,17 @@ function render(){
   $('count').textContent=items.length?items.length+' ईमेल सेव हैं':'अभी कोई ईमेल सेव नहीं';
   $('list').innerHTML=items.length?items.map(it=>`
     <div class="row" data-id="${esc(it.id)}">
-      <div class="av">${esc(it.num)}</div>
-      <div class="grow"><div class="t" style="font-size:20px">${esc(it.name)} — ${esc(it.num)}</div><div class="addr">${esc(it.addr)}</div></div>
-      <span class="chip">सेव है</span>
-      <button class="x" data-e="${esc(it.id)}" aria-label="बदलें">✏️</button>
-      <button class="x" data-d="${esc(it.id)}" aria-label="हटाएँ">🗑️</button>
+      <div class="itop">
+        <div class="av">${esc(it.num)}</div>
+        <div class="t">${esc(it.name)} — ${esc(it.num)}</div>
+        <button class="arrow" data-a="1" aria-label="विकल्प">▾</button>
+      </div>
+      <div class="addr1">${esc(it.addr)}</div>
+      <div class="acts">
+        <button class="mini" data-e="${esc(it.id)}">✏️ बदलें</button>
+        <button class="mini" data-c="${esc(it.addr)}">📋 कॉपी</button>
+        <button class="mini del" data-d="${esc(it.id)}">🗑️ हटाएँ</button>
+      </div>
     </div>`).join(''):'<div class="empty">ऊपर से अपना पहला ईमेल जोड़ें ✨</div>';
 }
 
@@ -242,10 +257,30 @@ async function start(){
 }
 
 $('outBtn').onclick=()=>{key='';try{localStorage.removeItem('k')}catch(e){};show('login');$('pw').focus()};
-$('dice').onclick=()=>{$('fUser').value=rand(10)};
+const FIRST=['aarav','vivaan','arjun','rohan','kabir','ishaan','aditya','neha','priya','ananya','diya','kavya','meera','riya','saanvi','rahul','amit','karan','sneha','pooja','liam','noah','oliver','ethan','mason','lucas','henry','jack','emma','olivia','sophia','mia','ava','chloe','grace','ella','lily','zoe','mateo','diego','carlos','luca','marco','sofia','elena','isabella','camila','yuki','hiro','kenji','sakura','mei','jin','leila','omar','zayn','amir','nora','anya','dmitri','ivan','elsa','hugo','felix','leon','nina','jonas','emil'];
+const LAST=['sharma','verma','mehra','gupta','singh','patel','nair','reddy','khan','joshi','kapoor','malhotra','smith','johnson','brown','miller','wilson','taylor','clark','walker','hall','young','scott','garcia','lopez','silva','rossi','costa','santos','tanaka','sato','kim','park','nguyen','ali','hassan','petrov','novak','muller','schmidt','dubois','moreau','larsen'];
+const WORDS=['official','mail','online','work','real','the','pro','hub','desk','plus','team','live','now'];
+function niceName(){
+  const r=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+  const pick=a=>a[r()%a.length];
+  const sep=pick(['.','_','']),sw=pick(['.','_']);
+  let u=pick(FIRST);
+  if(r()%10<8)u+=sep+pick(LAST);
+  const m=r()%4;
+  if(m===0)u+=sw+pick(WORDS);
+  else if(m===1)u=pick(WORDS)+sw+u;
+  else if(m===2)u+=String(10+r()%90);
+  else u+=sw+pick(WORDS)+String(r()%90+10);
+  return u;
+}
+function freshName(){
+  for(let i=0;i<8;i++){const u=niceName();if(!items.some(x=>x.addr===(u+'@'+domain).toLowerCase()))return u}
+  return niceName()+Date.now()%1000;
+}
+$('dice').onclick=()=>{$('fUser').value=freshName()};
 $('saveBtn').onclick=async()=>{
   let u=$('fUser').value.trim().toLowerCase().replace(/\s+/g,'');
-  if(!u)u=rand(10);
+  if(!u)u=freshName();
   const addr=u.includes('@')?u:u+'@'+domain;
   try{
     items=await api('/api/items',{method:'POST',body:JSON.stringify({addr,name:$('fName').value.trim(),num:$('fNum').value.trim()})});
@@ -264,6 +299,11 @@ $('eSave').onclick=async()=>{
   }catch(e){toast(e.message)}
 };
 $('list').onclick=async e=>{
+  const ar=e.target.closest('[data-a]');
+  if(ar){ar.closest('.row').classList.toggle('open');return}
+  const cp=e.target.closest('[data-c]');
+  if(cp){copy(cp.dataset.c);return}
+  if(e.target.closest('.acts')&&!e.target.closest('button'))return;
   const ed=e.target.closest('[data-e]');
   if(ed){
     const it=items.find(x=>x.id===ed.dataset.e);if(!it)return;
