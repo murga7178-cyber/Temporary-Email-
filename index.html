@@ -108,6 +108,24 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 
 #toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,40px);background:#14142b;color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ईमेल सूची में एक-एक ईमेल और OTP */
+.mail-entry{padding:14px 16px;border-bottom:1px solid var(--line)}
+.mail-entry:last-child{border-bottom:0}
+.mail-entry.has-otp{background:rgba(229,72,77,.07)}
+.mail-head{display:flex;align-items:center;gap:10px}
+.mail-info{flex:1;min-width:0}
+.mail-title{font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.mail-address{font-size:13px;color:var(--sub);overflow-wrap:anywhere;margin-top:3px}
+.otp-count{min-width:34px;height:34px;padding:0 8px;border-radius:11px;display:grid;place-items:center;background:var(--soft);color:var(--sub);font-size:16px;font-weight:800}
+.mail-entry.has-otp .otp-count{background:#fee2e2;color:#b4232c}
+.mail-tools{display:flex;gap:8px;margin-top:10px}
+.mail-tools .mini{flex:1}
+.inline-otp{margin-top:10px;min-height:54px;border-radius:14px;background:var(--soft);display:flex;align-items:center;justify-content:center;padding:8px;font-size:30px;font-weight:850;letter-spacing:5px;color:var(--tx)}
+.inline-otp.wait{font-size:13px;letter-spacing:0;color:var(--sub);font-weight:500}
+.inline-otp.found{background:var(--ok);color:var(--okt)}
+.mail-entry.has-otp .inline-otp.found{background:#fee2e2;color:#b4232c}
+.mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}
 </style>
 </head>
 <body>
@@ -227,25 +245,48 @@ $('pw').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(timer);t
 $('eye').onclick=()=>{const p=$('pw');p.type=p.type==='password'?'text':'password'};
 
 /* ---- मुख्य ---- */
+const otpState={};
 function render(){
   $('fNum').placeholder=String(nextNum());
   $('dom').textContent='@'+domain;
   $('count').textContent=items.length?items.length+' ईमेल सेव हैं':'अभी कोई ईमेल सेव नहीं';
-  $('list').innerHTML=items.length?items.map(it=>`
-    <div class="row" data-id="${esc(it.id)}">
-      <div class="itop">
+  $('list').innerHTML=items.length?items.map(it=>{
+    const st=otpState[it.id]||{count:0,latest:'',loaded:false,loading:false};
+    return `<div class="mail-entry ${st.count?'has-otp':''}" data-id="${esc(it.id)}">
+      <div class="mail-head">
         <div class="av">${esc(it.num)}</div>
-        <div class="t">${esc(it.name)} — ${esc(it.num)}</div>
-        <button class="arrow" data-a="1" aria-label="विकल्प">▾</button>
+        <div class="mail-info"><div class="mail-title">${esc(it.name)} — ${esc(it.num)}</div><div class="mail-address">${esc(it.addr)}</div></div>
+        <div class="otp-count" title="OTP आने की संख्या">${st.count}</div>
       </div>
-      <div class="addr1">${esc(it.addr)}</div>
-      <div class="acts">
+      <div class="mail-tools">
+        <button class="mini refresh-one" data-r="${esc(it.id)}" ${st.loading?'disabled':''}>${st.loading?'⏳ देख रहे हैं…':'🔄 OTP रिफ्रेश'}</button>
         <button class="mini" data-e="${esc(it.id)}">✏️ बदलें</button>
         <button class="mini" data-c="${esc(it.addr)}">📋 कॉपी</button>
-        <button class="mini del" data-d="${esc(it.id)}">🗑️ हटाएँ</button>
+        <button class="mini del" data-d="${esc(it.id)}">🗑️</button>
       </div>
-    </div>`).join(''):'<div class="empty">ऊपर से अपना पहला ईमेल जोड़ें ✨</div>';
+      <div class="inline-otp ${st.latest?'found':(st.loaded?'wait':'wait')}">${st.latest?esc(st.latest):(st.loaded?'अभी OTP नहीं आया':'OTP देखने के लिए रिफ्रेश करें')}</div>
+    </div>`;
+  }).join(''):'<div class="empty">ऊपर से अपना पहला ईमेल जोड़ें ✨</div>';
 }
+
+async function refreshOne(id){
+  const it=items.find(x=>x.id===id);if(!it)return;
+  const old=otpState[id]||{count:0,latest:'',loaded:false};
+  otpState[id]={...old,loading:true};render();
+  try{
+    const j=await api('/api/inbox?id='+encodeURIComponent(it.id)+'&addr='+encodeURIComponent(it.addr));
+    const messages=j.messages||[];
+    const found=messages.filter(m=>(m.otps||[]).length>0);
+    const latestMsg=found[0];
+    const latest=latestMsg?(latestMsg.otps||[])[0]:'';
+    // संदेशों की गिनती: जिन संदेशों में OTP मिला, उतनी बार।
+    otpState[id]={count:found.length,latest:String(latest||''),loaded:true,loading:false};
+  }catch(e){
+    otpState[id]={...old,loading:false,loaded:true};toast('OTP रिफ्रेश नहीं हुआ: '+e.message);
+  }
+  render();
+}
+
 
 async function start(){
   if(!key){show('login');return}
@@ -303,6 +344,8 @@ $('eSave').onclick=async()=>{
   }catch(e){toast(e.message)}
 };
 $('list').onclick=async e=>{
+  const rf=e.target.closest('[data-r]');
+  if(rf){e.stopPropagation();refreshOne(rf.dataset.r);return}
   const ar=e.target.closest('[data-a]');
   if(ar){ar.closest('.row').classList.toggle('open');return}
   const cp=e.target.closest('[data-c]');
