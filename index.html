@@ -227,7 +227,7 @@ let key='';try{key=localStorage.getItem('k')||''}catch(e){}
 let items=[],cur=null,domain='';
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1600)}
-async async function copy(t){
+async function copy(t){
   try{
     if(navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(t);
     else { const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove(); }
