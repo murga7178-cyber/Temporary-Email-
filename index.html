@@ -174,7 +174,10 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 <div id="inbox" class="wrap hide">
   <div class="top">
     <button class="icbtn" id="back">← वापस</button>
-    <button class="icbtn" id="copyAddr">📋 पता कॉपी</button>
+    <div style="display:flex;gap:6px">
+      <button class="icbtn" id="copyAddr">📋 पता कॉपी</button>
+      <button class="icbtn" id="sendAddr" style="display:none">📤 सेंड</button>
+    </div>
   </div>
   <div class="big" id="inTitle"></div>
   <div class="addr xl" id="inAddr" style="margin:2px 2px 16px"></div>
@@ -207,7 +210,22 @@ let key='';try{key=localStorage.getItem('k')||''}catch(e){}
 let items=[],cur=null,domain='';
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1600)}
-function copy(t){try{navigator.clipboard.writeText(t);toast('कॉपी हो गया ✓')}catch(e){toast('कॉपी नहीं हुआ')}}
+async function copy(t){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(t);
+    else { const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove(); }
+    toast('कॉपी हो गया ✓'); return true;
+  }catch(e){toast('कॉपी नहीं हुआ');return false}
+}
+function sendToFloating(email){
+  if(!email || !email.includes('@')){toast('ईमेल उपलब्ध नहीं है');return}
+  if(window.AndroidFloating && typeof AndroidFloating.showEmail==='function'){
+    AndroidFloating.showEmail(email);
+    toast('फ्लोटिंग विंडो में भेज दिया ✓');
+  }else{
+    toast('फ्लोटिंग भेजने के लिए Android Floating ऐप खोलें');
+  }
+}
 
 async function api(path,opt={}){
   const r=await fetch(path,{...opt,headers:{'x-app-key':key,'content-type':'application/json'}});
@@ -262,6 +280,7 @@ function render(){
         <button class="mini refresh-one" data-r="${esc(it.id)}" ${st.loading?'disabled':''}>${st.loading?'⏳ देख रहे हैं…':'🔄 OTP रिफ्रेश'}</button>
         <button class="mini" data-e="${esc(it.id)}">✏️ बदलें</button>
         <button class="mini" data-c="${esc(it.addr)}">📋 कॉपी</button>
+        <button class="mini" data-send="${esc(it.addr)}" style="display:none">📤 सेंड</button>
         <button class="mini del" data-d="${esc(it.id)}">🗑️</button>
       </div>
       <div class="inline-otp ${st.latest?'found':(st.loaded?'wait':'wait')}">${st.latest?esc(st.latest):(st.loaded?'अभी OTP नहीं आया':'OTP देखने के लिए रिफ्रेश करें')}</div>
@@ -349,7 +368,19 @@ $('list').onclick=async e=>{
   const ar=e.target.closest('[data-a]');
   if(ar){ar.closest('.row').classList.toggle('open');return}
   const cp=e.target.closest('[data-c]');
-  if(cp){copy(cp.dataset.c);return}
+  if(cp){
+    const addr=cp.dataset.c;
+    copy(addr).then(ok=>{
+      if(ok){
+        const row=cp.closest('.mail-entry');
+        const send=row&&row.querySelector('[data-send]');
+        if(send)send.style.display='block';
+      }
+    });
+    return;
+  }
+  const send=e.target.closest('[data-send]');
+  if(send){sendToFloating(send.dataset.send);return}
   if(e.target.closest('.acts')&&!e.target.closest('button'))return;
   const ed=e.target.closest('[data-e]');
   if(ed){
@@ -370,7 +401,10 @@ function openInbox(){
   $('msgs').innerHTML='';show('inbox');window.scrollTo(0,0);fetchMsgs();
 }
 $('back').onclick=()=>show('home');
-$('copyAddr').onclick=()=>copy(cur.addr);
+$('copyAddr').onclick=()=>{
+  copy(cur.addr).then(ok=>{if(ok)$('sendAddr').style.display='inline-block'});
+};
+$('sendAddr').onclick=()=>sendToFloating(cur&&cur.addr);
 $('refresh').onclick=fetchMsgs;
 
 async function fetchMsgs(){
