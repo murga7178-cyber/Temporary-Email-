@@ -257,25 +257,29 @@ async function start(){
 }
 
 $('outBtn').onclick=()=>{key='';try{localStorage.removeItem('k')}catch(e){};show('login');$('pw').focus()};
-const FIRST=['aarav','vivaan','arjun','rohan','kabir','ishaan','aditya','neha','priya','ananya','diya','kavya','meera','riya','saanvi','rahul','amit','karan','sneha','pooja','liam','noah','oliver','ethan','mason','lucas','henry','jack','emma','olivia','sophia','mia','ava','chloe','grace','ella','lily','zoe','mateo','diego','carlos','luca','marco','sofia','elena','isabella','camila','yuki','hiro','kenji','sakura','mei','jin','leila','omar','zayn','amir','nora','anya','dmitri','ivan','elsa','hugo','felix','leon','nina','jonas','emil'];
-const LAST=['sharma','verma','mehra','gupta','singh','patel','nair','reddy','khan','joshi','kapoor','malhotra','smith','johnson','brown','miller','wilson','taylor','clark','walker','hall','young','scott','garcia','lopez','silva','rossi','costa','santos','tanaka','sato','kim','park','nguyen','ali','hassan','petrov','novak','muller','schmidt','dubois','moreau','larsen'];
-const WORDS=['official','mail','online','work','real','the','pro','hub','desk','plus','team','live','now'];
+// छोटे, आसान और बिना डॉट/अंडरस्कोर वाले रैंडम नाम
+const FIRST=['aman','sonu','ravi','raju','riya','neha','amit','rohan','rahul','pooja','priya','simran','anu','anuj','karan','vivek','sahil','mohan','sohan','golu','monu','tina','mina','maya','nina','arun','deep','ajay','vijay','nisha','kiran','meena','suman','tarun','varun','sara','sana','zoya','ali','omar','noor','ayaan','arav','isha','pari','tanu','kavya','diya','mira','rihan','sonali','simmi','rohit','mona','rani','bunny','chintu','pihu','tanu'];
 function niceName(){
   const r=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   const pick=a=>a[r()%a.length];
-  const sep=pick(['.','_','']),sw=pick(['.','_']);
-  let u=pick(FIRST);
-  if(r()%10<8)u+=sep+pick(LAST);
-  const m=r()%4;
-  if(m===0)u+=sw+pick(WORDS);
-  else if(m===1)u=pick(WORDS)+sw+u;
-  else if(m===2)u+=String(10+r()%90);
-  else u+=sw+pick(WORDS)+String(r()%90+10);
-  return u;
+  let name=pick(FIRST);
+  const style=r()%6;
+  if(style===0) name=name.replace(/[aeiou]/,m=>m+m); // जैसे amaan, riyaa
+  else if(style===1) name=name.replace(/([mnr])/,m=>m+m); // जैसे amman, rrohan
+  else if(style===2) name=name.replace(/([aeiou])([a-z]*)$/,(_,v,tail)=>v+v+tail);
+  // कभी-कभी नंबर नाम के बीच में, अधिकतर सिर्फ नाम
+  if(r()%5===0 && name.length>=4){
+    const at=1+(r()%(name.length-2));
+    name=name.slice(0,at)+String(2+r()%8)+name.slice(at);
+  }
+  return name;
 }
 function freshName(){
-  for(let i=0;i<8;i++){const u=niceName();if(!items.some(x=>x.addr===(u+'@'+domain).toLowerCase()))return u}
-  return niceName()+Date.now()%1000;
+  for(let i=0;i<30;i++){
+    const u=niceName();
+    if(!items.some(x=>x.addr===(u+'@'+domain).toLowerCase()))return u;
+  }
+  return niceName()+String.fromCharCode(97+(crypto.getRandomValues(new Uint32Array(1))[0]%26));
 }
 $('dice').onclick=()=>{$('fUser').value=freshName()};
 $('saveBtn').onclick=async()=>{
