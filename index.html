@@ -338,6 +338,7 @@ async function start(){
     domain=(await api('/api/config')).domain;
     items=await api('/api/items');
     render();show('home');
+    fillPool(); // साफ़ नाम पहले से तैयार रखो
   }catch(e){if(key){$('err').textContent=e.message;show('home')}}
 }
 
@@ -359,26 +360,49 @@ function niceName(){
   }
   return name;
 }
-// जाँच: इस ईमेल पर पहले से कोई मैसेज/OTP आया है? (true = आया है, false = साफ़, null = जाँच नहीं हो पाई)
-async function hasMail(u){
+// जाँच: इस ईमेल पर पहले से कोई मैसेज/OTP आया है? (true = आया है, false = साफ़, null = जाँच नहीं हो पाई/देर हुई)
+function hasMail(u){
   const addr=(u+'@'+domain).toLowerCase();
+  const check=api('/api/inbox?id='+encodeURIComponent('chk_'+u)+'&addr='+encodeURIComponent(addr))
+    .then(j=>(j.messages||[]).length>0||Number(j.total||0)>0).catch(()=>null);
+  const timeout=new Promise(r=>setTimeout(()=>r(null),4000)); // 4 सेकंड से ज़्यादा नहीं रुकेंगे
+  return Promise.race([check,timeout]);
+}
+const takenAddr=u=>items.some(x=>x.addr===(u+'@'+domain).toLowerCase());
+function candidate(extra){
+  let u=niceName();
+  if(extra)u+=String.fromCharCode(97+(crypto.getRandomValues(new Uint32Array(1))[0]%26));
+  return u;
+}
+// एक साथ कई नाम जाँचो (समानांतर), पहला साफ़ वाला लो
+async function scanBatch(n,extra){
+  const names=[...new Set(Array.from({length:n},()=>candidate(extra)))].filter(u=>!takenAddr(u));
+  const res=await Promise.all(names.map(async u=>({u,r:await hasMail(u)})));
+  return {clean:res.filter(x=>x.r===false).map(x=>x.u),unknown:res.filter(x=>x.r===null).map(x=>x.u)};
+}
+// पहले से तैयार साफ़ नामों का पूल — सेव/पासा दबाते ही तुरंत मिलता है
+let pool=[],filling=false,noVerify=false;
+async function fillPool(){
+  if(filling||noVerify||!domain)return;
+  filling=true;
   try{
-    const j=await api('/api/inbox?id='+encodeURIComponent('chk_'+u)+'&addr='+encodeURIComponent(addr));
-    return (j.messages||[]).length>0 || Number(j.total||0)>0;
-  }catch(e){return null}
+    for(let round=0;round<4&&pool.length<4;round++){
+      const {clean,unknown}=await scanBatch(8,round>=2);
+      clean.forEach(u=>{if(!pool.some(x=>x.u===u))pool.push({u,t:Date.now()})});
+      if(!clean.length&&unknown.length>=6){noVerify=true;break} // बैकएंड से जाँच हो ही नहीं रही, बेकार कोशिश न करें
+    }
+  }finally{filling=false}
 }
 async function freshName(){
-  let last='';
-  for(let i=0;i<40;i++){
-    let u=niceName();
-    if(i>=15)u+=String.fromCharCode(97+(crypto.getRandomValues(new Uint32Array(1))[0]%26)); // नाम खत्म हो जाएँ तो एक अक्षर जोड़ दो
-    last=u;
-    if(items.some(x=>x.addr===(u+'@'+domain).toLowerCase()))continue;
-    const used=await hasMail(u);
-    if(used===false)return u;   // साफ़ ईमेल मिल गया
-    if(used===null)return u;    // जाँच नहीं हो सकी तो रुकें नहीं
+  const now=Date.now();
+  pool=pool.filter(x=>now-x.t<10*60*1000&&!takenAddr(x.u)); // 10 मिनट से पुराने नाम छोड़ दो
+  if(pool.length){const u=pool.shift().u;fillPool();return u}
+  for(let round=0;round<4;round++){
+    const {clean,unknown}=await scanBatch(8,round>=2);
+    if(clean.length){fillPool();return clean[0]}
+    if(unknown.length&&round>=1)return unknown[0]; // जाँच नहीं हो पा रही तो रुकें नहीं
   }
-  return last;
+  return candidate(true);
 }
 $('dice').onclick=async()=>{
   const d=$('dice'),f=$('fUser');
