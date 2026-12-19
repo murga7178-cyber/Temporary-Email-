@@ -236,11 +236,22 @@ async function api(path,opt={}){
   return j;
 }
 function rand(n){const c='abcdefghijklmnopqrstuvwxyz0123456789';const a=new Uint32Array(n);crypto.getRandomValues(a);return [...a].map(v=>c[v%c.length]).join('')}
-const nextNum=()=>items.reduce((m,x)=>Math.max(m,parseInt(x.num)||0),0)+1;
+const nk=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+// उसी नाम में अगला खाली नंबर
+const nextNumFor=name=>items.filter(x=>nk(x.name)===nk(name)).reduce((m,x)=>Math.max(m,parseInt(x.num)||0),0)+1;
+// उसी नाम + उसी नंबर वाला पहले से है? (selfId = जिसे बदल रहे हैं, उसे छोड़कर)
+const dupOf=(name,num,selfId)=>items.find(x=>x.id!==selfId&&nk(x.name)===nk(name)&&String(x.num).trim()===String(num).trim());
+// क्रम: पहले नाम के अनुसार (फोन 1, फोन 2, … फोन 10), फिर हर नाम के अंदर नंबर छोटे से बड़ा
+const sortedItems=()=>[...items].sort((a,b)=>{
+  const c=nk(a.name).localeCompare(nk(b.name),'hi',{numeric:true});
+  if(c)return c;
+  const d=(parseInt(a.num)||0)-(parseInt(b.num)||0);
+  return d||String(a.num).localeCompare(String(b.num),undefined,{numeric:true});
+});
 
 /* ---- नाम: जो आखिरी बार लिखा, वही याद रहे ---- */
 try{const nm=localStorage.getItem('nm');if(nm!==null)$('fName').value=nm}catch(e){}
-$('fName').addEventListener('input',()=>{try{localStorage.setItem('nm',$('fName').value)}catch(e){}});
+$('fName').addEventListener('input',()=>{try{localStorage.setItem('nm',$('fName').value)}catch(e){};$('fNum').placeholder=String(nextNumFor($('fName').value))});
 
 /* ---- पासवर्ड: सही होते ही अपने-आप खुले ---- */
 let timer=null,busy=false;
@@ -266,10 +277,10 @@ $('eye').onclick=()=>{const p=$('pw');p.type=p.type==='password'?'text':'passwor
 /* ---- मुख्य ---- */
 const otpState={};
 function render(){
-  $('fNum').placeholder=String(nextNum());
+  $('fNum').placeholder=String(nextNumFor($('fName').value));
   $('dom').textContent='@'+domain;
   $('count').textContent=items.length?items.length+' ईमेल सेव हैं':'अभी कोई ईमेल सेव नहीं';
-  $('list').innerHTML=items.length?items.map(it=>{
+  $('list').innerHTML=items.length?sortedItems().map(it=>{
     const st=otpState[it.id]||{count:0,latest:'',loaded:false,loading:false};
     return `<div class="mail-entry ${st.count?'has-otp':''}" data-id="${esc(it.id)}">
       <div class="mail-head">
@@ -365,11 +376,15 @@ $('dice').onclick=async()=>{
 $('saveBtn').onclick=async()=>{
   const sb=$('saveBtn');if(sb.disabled)return;
   let u=$('fUser').value.trim().toLowerCase().replace(/\s+/g,'');
+  const nmv=$('fName').value.trim();
+  const numv=$('fNum').value.trim()||String(nextNumFor(nmv));
+  const dup=dupOf(nmv,numv);
+  if(dup){$('err').textContent='❌ "'+nmv+'" में नंबर '+numv+' पहले से है ('+dup.addr+'). पहले उसे डिलीट करें, फिर यहाँ सेव होगा।';return}
   sb.disabled=true;
   try{
     if(!u){sb.textContent='⏳ साफ़ ईमेल ढूँढ रहे हैं…';u=await freshName()}
     const addr=u.includes('@')?u:u+'@'+domain;
-    items=await api('/api/items',{method:'POST',body:JSON.stringify({addr,name:$('fName').value.trim(),num:$('fNum').value.trim()})});
+    items=await api('/api/items',{method:'POST',body:JSON.stringify({addr,name:nmv,num:numv})});
     $('fUser').value='';$('fNum').value='';$('err').textContent='';render();toast('सेव हो गया ✓');
     // नया ईमेल बनते ही एक बार OTP अपने-आप रिफ्रेश
     const made=items.find(x=>x.addr===addr.toLowerCase())||items.find(x=>x.addr===addr);
@@ -383,6 +398,9 @@ $('eCancel').onclick=closeEdit;
 $('modal').onclick=e=>{if(e.target===$('modal'))closeEdit()};
 $('eSave').onclick=async()=>{
   if(!editId)return;
+  const en=$('eName').value.trim(),eu=$('eNum').value.trim();
+  const dup=eu&&dupOf(en,eu,editId);
+  if(dup){toast('"'+en+'" में नंबर '+eu+' पहले से है — पहले उसे डिलीट करें');return}
   try{
     items=await api('/api/items',{method:'PUT',body:JSON.stringify({id:editId,name:$('eName').value.trim(),num:$('eNum').value.trim()})});
     render();closeEdit();toast('अपडेट हो गया ✓');
