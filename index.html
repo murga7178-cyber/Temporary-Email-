@@ -199,7 +199,10 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
       <span>से</span>
       <input class="f" id="rTo" inputmode="numeric" placeholder="तक (जैसे 50)">
       <span>तक</span>
-      <button class="icbtn" id="rClear" type="button">सभी</button>
+    </div>
+    <div class="rrow" style="margin-top:10px">
+      <button class="icbtn" id="rBatch" type="button" style="flex:2">🎲 आखिरी बैच</button>
+      <button class="icbtn" id="rClear" type="button" style="flex:1">सभी</button>
     </div>
   </div>
   <div class="card" id="list"></div>
@@ -343,7 +346,8 @@ $('eye').onclick=()=>{const p=$('pw');p.type=p.type==='password'?'text':'passwor
 /* ---- मुख्य ---- */
 const otpState={};
 let menuId=null;
-let focusMode=false,focusId='',lastFocusIdx=0,rFrom='',rTo='';
+let focusMode=false,focusId='',lastFocusIdx=0,rFrom='',rTo='',lbF='',lbT='';
+const maxNum=()=>items.reduce((m,x)=>Math.max(m,parseInt(x.num)||0),0);
 function focusOrder(){
   const o=sortedItems().reverse();           // नीचे (छोटा नंबर) से ऊपर (बड़ा)
   let a=parseInt(rFrom),b=parseInt(rTo);
@@ -351,7 +355,7 @@ function focusOrder(){
   if(isNaN(a)&&isNaN(b))return o;
   return o.filter(x=>{const n=parseInt(x.num);return !isNaN(n)&&(isNaN(a)||n>=a)&&(isNaN(b)||n<=b)});
 }
-try{focusMode=localStorage.getItem('fm')==='1';focusId=localStorage.getItem('fid')||'';rFrom=localStorage.getItem('rf')||'';rTo=localStorage.getItem('rt')||''}catch(e){}
+try{focusMode=localStorage.getItem('fm')==='1';focusId=localStorage.getItem('fid')||'';rFrom=localStorage.getItem('rf')||'';rTo=localStorage.getItem('rt')||'';lbF=localStorage.getItem('lbf')||'';lbT=localStorage.getItem('lbt')||''}catch(e){}
 // सबसे पुराना = 1वां, नया बनने पर बढ़ता जाता है (सर्वर में सबसे नया ऊपर रहता है)
 const nthOf=it=>{const i=items.findIndex(x=>x.id===it.id);return i<0?'':items.length-i};
 function cardHtml(it){
@@ -383,6 +387,11 @@ function render(){
   $('modeBtn').textContent=focusMode?'📋 सूची':'👁️ एक-एक';
   if(!items.length){$('list').innerHTML='<div class="empty">ऊपर से अपना पहला ईमेल जोड़ें ✨</div>';return}
   $('rangeBar').classList.toggle('hide',!focusMode);
+  if(focusMode){
+    const rt=$('rTo');
+    if(!rTo&&document.activeElement!==rt){rt.value=String(maxNum()||'');rt.dataset.auto='1'}   // "तक" में अपने-आप आखिरी नंबर
+    $('rBatch').textContent=lbF&&lbT?'🎲 आखिरी बैच ('+lbF+' – '+lbT+')':'🎲 आखिरी बैच';
+  }
   if(!focusMode&&pollId)stopPoll();
   if(focusMode){
     const order=focusOrder();
@@ -413,7 +422,7 @@ function pollCurrent(){
     const st=otpState[id];
     if(!document.hidden&&!(st&&st.loading))await refreshOne(id,true);
     if(pollId!==id||hasOtp(id))return render();              // आ गया तो आखिरी बार कार्ड ताज़ा करो
-    pollTimer=setTimeout(tick,4000);
+    pollTimer=setTimeout(tick,10000);
   };
   tick();
 }
@@ -549,9 +558,9 @@ async function bulkSave(n){
     }
     $('fNum').value='';
     if(usedNums.length){ // एक-एक मोड की रेंज = अभी बने ईमेल (जैसे 51 से 60); बाद में बदल भी सकते हैं
-      rFrom=String(usedNums[0]);rTo=String(usedNums[usedNums.length-1]);
-      $('rFrom').value=rFrom;$('rTo').value=rTo;
-      try{localStorage.setItem('rf',rFrom);localStorage.setItem('rt',rTo)}catch(e){}
+      rFrom=String(usedNums[0]);rTo=String(usedNums[usedNums.length-1]);lbF=rFrom;lbT=rTo;
+      $('rFrom').value=rFrom;$('rTo').value=rTo;$('rTo').dataset.auto='';
+      try{localStorage.setItem('rf',rFrom);localStorage.setItem('rt',rTo);localStorage.setItem('lbf',lbF);localStorage.setItem('lbt',lbT)}catch(e){}
     }
     const first=items.find(x=>x.addr===(names[0]+'@'+domain).toLowerCase());
     if(first){focusId=first.id;try{localStorage.setItem('fid',focusId)}catch(e){}} // एक-एक मोड खोलने पर सबसे पहले नया वाला
@@ -614,14 +623,21 @@ $('eSave').onclick=async()=>{
 };
 let rangeT=null;
 function applyRange(){
-  rFrom=$('rFrom').value.trim();rTo=$('rTo').value.trim();
+  rFrom=$('rFrom').value.trim();
+  const tv=$('rTo').value.trim(),rt=$('rTo');
+  if(!tv||(rt.dataset.auto==='1'&&tv===String(maxNum())))rTo='';   // खाली/अपने-आप = कोई ऊपरी सीमा नहीं (दिखेगा आखिरी नंबर)
+  else{rTo=tv;rt.dataset.auto=''}
   try{localStorage.setItem('rf',rFrom);localStorage.setItem('rt',rTo)}catch(e){}
   const o=focusOrder();
   if(o.length){focusId=o[0].id;lastFocusIdx=0} // रेंज बदली तो सबसे छोटे नंबर (जैसे 15) से शुरू
   menuId=null;render();
 }
 ['rFrom','rTo'].forEach(k=>$(k).addEventListener('input',()=>{clearTimeout(rangeT);rangeT=setTimeout(applyRange,500)}));
-$('rClear').onclick=()=>{$('rFrom').value='';$('rTo').value='';applyRange()};
+$('rClear').onclick=()=>{$('rFrom').value='';$('rTo').value='';$('rTo').dataset.auto='';applyRange()};
+$('rBatch').onclick=()=>{
+  if(!lbF||!lbT){toast('अभी कोई 🎲 बैच नहीं बना');return}
+  $('rFrom').value=lbF;$('rTo').value=lbT;$('rTo').dataset.auto='';applyRange();
+};
 $('rFrom').value=rFrom;$('rTo').value=rTo;
 $('modeBtn').onclick=()=>{
   focusMode=!focusMode;menuId=null;
