@@ -112,21 +112,33 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 /* ईमेल सूची में एक-एक ईमेल और OTP */
 .mail-entry{padding:14px 16px;border-bottom:1px solid var(--line)}
 .mail-entry:last-child{border-bottom:0}
-.mail-entry.has-otp{background:rgba(229,72,77,.07)}
+.mail-entry.has-otp{background:rgba(34,160,90,.08)}
 .mail-head{display:flex;align-items:center;gap:10px}
 .mail-info{flex:1;min-width:0}
 .mail-title{font-size:17px;font-weight:700;overflow-wrap:anywhere}
 .mail-address{display:block;width:100%;font-size:20px;font-weight:800;color:var(--tx);overflow-wrap:anywhere;margin-top:10px;line-height:1.35;background:var(--soft);border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:12px;padding:11px 12px}
-.otp-count{align-self:flex-start;margin:-8px -8px 0 0;min-width:30px;height:30px;padding:0 8px;border-radius:11px;display:grid;place-items:center;background:var(--soft);color:var(--sub);font-size:16px;font-weight:800}
-.mail-entry.has-otp .otp-count{background:#fee2e2;color:#b4232c}
+.otp-count{align-self:flex-start;margin:-8px 0 0 0;min-width:30px;height:30px;padding:0 8px;border-radius:11px;display:grid;place-items:center;background:var(--soft);color:var(--sub);font-size:16px;font-weight:800}
+.mail-entry.has-otp .otp-count{background:var(--ok);color:var(--okt)}
 .mail-tools{display:flex;gap:6px;margin-top:10px;align-items:stretch}
 .mail-tools .mini{flex:1}
 .inline-otp{margin-top:10px;min-height:54px;border-radius:14px;background:var(--soft);display:flex;align-items:center;justify-content:center;padding:8px;font-size:30px;font-weight:850;letter-spacing:5px;color:var(--tx)}
 .inline-otp.wait{font-size:13px;letter-spacing:0;color:var(--sub);font-weight:500}
 .inline-otp.found{background:var(--ok);color:var(--okt)}
-.mail-entry.has-otp .inline-otp.found{background:#fee2e2;color:#b4232c}
-.mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;flex:2.4;padding:13px 8px;font-size:14px;border-radius:12px;box-shadow:0 6px 16px rgba(79,70,229,.3)}
+.mail-entry.has-otp .inline-otp.found{background:var(--ok);color:var(--okt)}
+.mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;flex:1;width:100%;padding:18px 10px;font-size:16px;border-radius:14px;box-shadow:0 6px 16px rgba(79,70,229,.3)}
 .dice:disabled{opacity:.6}
+.fnav{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.fnav .fb{flex:1;border:0;border-radius:13px;padding:14px 6px;font-size:15px;font-weight:800;background:var(--soft);color:var(--tx)}
+.fnav .fb:disabled{opacity:.35}
+.fnav .fb.nx{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}
+.fnav .fc{min-width:64px;text-align:center;font-size:14px;font-weight:800;color:var(--sub)}
+.mail-address .lp{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.16em;font-weight:800;color:var(--tx)}
+.mail-address .dg{color:#e8590c;font-weight:900}
+.mail-address .dm{color:var(--sub);font-weight:600;font-size:.78em;letter-spacing:0;margin-left:2px}
+.menu-btn{align-self:flex-start;margin:-8px -8px 0 0;width:32px;height:30px;border:0;border-radius:10px;background:var(--soft);color:var(--sub);font-size:15px;flex:none;padding:0}
+.menu-btn.on{background:var(--ac);color:#fff}
+.mail-menu{display:flex;gap:8px;margin-top:10px}
+.mail-menu .mini{padding:11px 6px;font-size:13px;border-radius:11px}
 .bulkgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 12px}
 .bulkgrid button{border:0;border-radius:14px;padding:16px 0;font-size:22px;font-weight:800;background:var(--soft);color:var(--tx)}
 .bulkgrid button small{display:block;font-size:11px;font-weight:600;color:var(--sub);margin-top:2px}
@@ -155,7 +167,7 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 <div id="home" class="wrap hide">
   <div class="top">
     <div><h1>📬 मेरे ईमेल</h1><div class="sub" id="count"></div></div>
-    <button class="icbtn" id="outBtn">🚪 लॉकआउट</button>
+    <div style="display:flex;gap:8px;align-items:center"><button class="icbtn" id="modeBtn"></button><button class="icbtn" id="outBtn">🚪 लॉकआउट</button></div>
   </div>
 
   <div class="card form">
@@ -239,6 +251,13 @@ async function copy(t){
     toast('कॉपी हो गया ✓'); return true;
   }catch(e){toast('कॉपी नहीं हुआ');return false}
 }
+// @ से पहले वाला हिस्सा खुला-खुला (अक्षरों में दूरी), अंक अलग रंग में; @डोमेन हल्का
+function fmtAddr(a){
+  const i=a.lastIndexOf('@');
+  const local=i<0?a:a.slice(0,i),dom=i<0?'':a.slice(i);
+  const lp=[...local].map(c=>/[0-9]/.test(c)?'<b class="dg">'+esc(c)+'</b>':esc(c)).join('');
+  return '<span class="lp">'+lp+'</span>'+(dom?'<span class="dm">'+esc(dom)+'</span>':'');
+}
 function fmtTime(ts){
   if(!ts)return '';
   const d=new Date(ts),n=new Date();
@@ -307,32 +326,71 @@ $('eye').onclick=()=>{const p=$('pw');p.type=p.type==='password'?'text':'passwor
 
 /* ---- मुख्य ---- */
 const otpState={};
-function render(){
-  $('fNum').placeholder=String(nextNumFor($('fName').value));
-  $('dom').textContent='@'+domain;
-  $('count').textContent=items.length?items.length+' ईमेल सेव हैं':'अभी कोई ईमेल सेव नहीं';
-  $('list').innerHTML=items.length?sortedItems().map(it=>{
-    const st=otpState[it.id]||{count:0,latest:'',loaded:false,loading:false};
-    return `<div class="mail-entry ${st.count?'has-otp':''}" data-id="${esc(it.id)}">
+let menuId=null;
+let focusMode=false,focusId='',lastFocusIdx=0;
+try{focusMode=localStorage.getItem('fm')==='1';focusId=localStorage.getItem('fid')||''}catch(e){}
+function cardHtml(it){
+  const st=otpState[it.id]||{count:0,latest:'',loaded:false,loading:false};
+  return `<div class="mail-entry ${st.count?'has-otp':''}" data-id="${esc(it.id)}">
       <div class="mail-head">
         <div class="av">${esc(it.num)}</div>
         <div class="mail-info"><div class="mail-title">${esc(it.name)} — ${esc(it.num)}</div></div>
         ${st.time?`<div class="otp-time" title="आखिरी मैसेज का समय">🕒 ${esc(fmtTime(st.time))}</div>`:''}
         <div class="otp-count" title="OTP आने की संख्या">${st.count}</div>
+        <button class="menu-btn ${menuId===it.id?'on':''}" data-m="${esc(it.id)}" aria-label="विकल्प">${menuId===it.id?'▴':'▾'}</button>
       </div>
-      <div class="mail-address">${esc(it.addr)}</div>
-      <div class="mail-tools">
+      ${menuId===it.id?`<div class="mail-menu">
         <button class="mini" data-e="${esc(it.id)}">✏️ बदलें</button>
-        <button class="mini" data-send="${esc(it.addr)}">📤 सेंड</button>
-        <button class="mini del" data-d="${esc(it.id)}">🗑️</button>
+        <button class="mini del" data-d="${esc(it.id)}">🗑️ डिलीट</button>
+      </div>`:''}
+      <div class="mail-address">${fmtAddr(it.addr)}</div>
+      <div class="mail-tools">
         <button class="mini refresh-one" data-r="${esc(it.id)}" ${st.loading?'disabled':''}>${st.loading?'⏳ देख रहे हैं…':'🔄 OTP रिफ्रेश'}</button>
       </div>
-      <div class="inline-otp ${st.latest?'found':(st.loaded?'wait':'wait')}">${st.latest?esc(st.latest):(st.loaded?'अभी OTP नहीं आया':'OTP देखने के लिए रिफ्रेश करें')}</div>
+      <div class="inline-otp ${st.latest?'found':(st.loaded?'wait':'wait')}">${st.latest?esc(st.latest):(focusMode&&pollId===it.id?'⏳ OTP का इंतज़ार… अपने-आप देख रहे हैं':(st.loaded?'अभी OTP नहीं आया':'OTP देखने के लिए रिफ्रेश करें'))}</div>
     </div>`;
-  }).join(''):'<div class="empty">ऊपर से अपना पहला ईमेल जोड़ें ✨</div>';
+
+}
+function render(){
+  $('fNum').placeholder=String(nextNumFor($('fName').value));
+  $('dom').textContent='@'+domain;
+  $('count').textContent=items.length?items.length+' ईमेल सेव हैं':'अभी कोई ईमेल सेव नहीं';
+  $('modeBtn').textContent=focusMode?'📋 सूची':'👁️ एक-एक';
+  if(!items.length){$('list').innerHTML='<div class="empty">ऊपर से अपना पहला ईमेल जोड़ें ✨</div>';return}
+  if(!focusMode&&pollId)stopPoll();
+  if(focusMode){
+    const order=sortedItems().reverse(); // नीचे (छोटा नंबर) से ऊपर (बड़ा नंबर)
+    let i=order.findIndex(x=>x.id===focusId);
+    if(i<0){i=Math.min(Math.max(lastFocusIdx,0),order.length-1)}
+    focusId=order[i].id;lastFocusIdx=i;try{localStorage.setItem('fid',focusId)}catch(e){}
+    if(pollId!==focusId)setTimeout(pollCurrent,0);
+    $('list').innerHTML=`<div class="fnav"><button class="fb" data-fn="prev" ${i===0?'disabled':''}>◀ पिछला</button><div class="fc">${i+1} / ${order.length}</div><button class="fb nx" data-fn="next" ${i===order.length-1?'disabled':''}>अगला ▶</button></div>`+cardHtml(order[i]);
+    return;
+  }
+  $('list').innerHTML=sortedItems().map(cardHtml).join('');
 }
 
-async function refreshOne(id){
+// एक-एक मोड: सामने वाले कार्ड पर OTP आने तक अपने-आप रिफ्रेश
+let pollTimer=null,pollId=null;
+const hasOtp=id=>{const st=otpState[id];return !!(st&&(st.latest||st.count>0))};
+function stopPoll(){clearTimeout(pollTimer);pollTimer=null;pollId=null}
+function pollCurrent(){
+  clearTimeout(pollTimer);
+  if(!focusMode||!focusId)return;
+  const id=focusId,t0=Date.now();
+  pollId=id;
+  const tick=async()=>{
+    if(pollId!==id||!focusMode||focusId!==id)return;       // दूसरे कार्ड पर चले गए/मोड बदला
+    if(hasOtp(id))return;                                    // OTP आ गया — कोशिश बंद
+    if(Date.now()-t0>15*60*1000)return;                      // 15 मिनट बाद रुक जाओ (हाथ से रिफ्रेश अब भी चलेगा)
+    const st=otpState[id];
+    if(!document.hidden&&!(st&&st.loading))await refreshOne(id,true);
+    if(pollId!==id||hasOtp(id))return render();              // आ गया तो आखिरी बार कार्ड ताज़ा करो
+    pollTimer=setTimeout(tick,4000);
+  };
+  tick();
+}
+async function refreshOne(id,quiet){
   const it=items.find(x=>x.id===id);if(!it)return;
   const old=otpState[id]||{count:0,latest:'',loaded:false};
   otpState[id]={...old,loading:true};render();
@@ -346,7 +404,7 @@ async function refreshOne(id){
     const ts=messages.map(m=>new Date(m.date).getTime()).filter(n=>!isNaN(n));
     otpState[id]={count:found.length,latest:String(latest||''),time:ts.length?Math.max(...ts):0,loaded:true,loading:false};
   }catch(e){
-    otpState[id]={...old,loading:false,loaded:true};toast('OTP रिफ्रेश नहीं हुआ: '+e.message);
+    otpState[id]={...old,loading:false,loaded:true};if(!quiet)toast('OTP रिफ्रेश नहीं हुआ: '+e.message);
   }
   render();
 }
@@ -462,6 +520,8 @@ async function bulkSave(n){
       ok++;num++;render();
     }
     $('fNum').value='';
+    const first=items.find(x=>x.addr===(names[0]+'@'+domain).toLowerCase());
+    if(first){focusId=first.id;try{localStorage.setItem('fid',focusId)}catch(e){}} // एक-एक मोड खोलने पर सबसे पहले नया वाला
     toast(ok+' ईमेल सेव हो गए ✓');
   }catch(e){$('err').textContent=(ok?ok+' सेव हुए, फिर रुक गया: ':'')+e.message}
   finally{sb.disabled=false;$('dice').disabled=false;sb.textContent='💾 सेव करें';render();fillPool()}
@@ -501,7 +561,7 @@ $('saveBtn').onclick=async()=>{
     $('fUser').value='';$('fNum').value='';$('err').textContent='';render();toast('सेव हो गया ✓');
     // नया ईमेल बनते ही एक बार OTP अपने-आप रिफ्रेश
     const made=items.find(x=>x.addr===addr.toLowerCase())||items.find(x=>x.addr===addr);
-    if(made)refreshOne(made.id);
+    if(made){focusId=made.id;render();refreshOne(made.id)}
   }catch(e){$('err').textContent=e.message}
   finally{sb.disabled=false;sb.textContent='💾 सेव करें'}
 };
@@ -519,7 +579,23 @@ $('eSave').onclick=async()=>{
     render();closeEdit();toast('अपडेट हो गया ✓');
   }catch(e){toast(e.message)}
 };
+$('modeBtn').onclick=()=>{
+  focusMode=!focusMode;menuId=null;
+  try{localStorage.setItem('fm',focusMode?'1':'0')}catch(e){}
+  render();
+};
 $('list').onclick=async e=>{
+  const fnb=e.target.closest('[data-fn]');
+  if(fnb){
+    const order=sortedItems().reverse();
+    const i=order.findIndex(x=>x.id===focusId);
+    const j=fnb.dataset.fn==='next'?i+1:i-1;
+    if(order[j]){focusId=order[j].id;menuId=null;render()}
+    return;
+  }
+  const mb=e.target.closest('[data-m]');
+  if(mb){e.stopPropagation();menuId=menuId===mb.dataset.m?null:mb.dataset.m;render();return}
+  if(menuId&&!e.target.closest('.mail-menu')&&!e.target.closest('[data-r]')){menuId=null;render();return} // बाहर दबाने पर सिर्फ़ मेन्यू बंद
   const rf=e.target.closest('[data-r]');
   if(rf){e.stopPropagation();refreshOne(rf.dataset.r);return}
   const ar=e.target.closest('[data-a]');
@@ -542,11 +618,12 @@ $('list').onclick=async e=>{
   const ed=e.target.closest('[data-e]');
   if(ed){
     const it=items.find(x=>x.id===ed.dataset.e);if(!it)return;
+    menuId=null;render();
     editId=it.id;$('eAddr').textContent=it.addr;$('eName').value=it.name;$('eNum').value=it.num;
     $('modal').classList.remove('hide');return;
   }
   const d=e.target.closest('[data-d]');
-  if(d){if(confirm('यह ईमेल और उसके सेव OTP हटाएँ?')){items=await api('/api/items?id='+encodeURIComponent(d.dataset.d),{method:'DELETE'});render()}return}
+  if(d){menuId=null;if(confirm('यह ईमेल और उसके सेव OTP हटाएँ?')){items=await api('/api/items?id='+encodeURIComponent(d.dataset.d),{method:'DELETE'})}render();return}
   const r=e.target.closest('[data-id]');
   if(r){cur=items.find(x=>x.id===r.dataset.id);openInbox()}
 };
