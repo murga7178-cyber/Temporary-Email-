@@ -127,6 +127,9 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 .mail-entry.has-otp .inline-otp.found{background:var(--ok);color:var(--okt)}
 .mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;flex:1;width:100%;padding:18px 10px;font-size:16px;border-radius:14px;box-shadow:0 6px 16px rgba(79,70,229,.3)}
 .dice:disabled{opacity:.6}
+.rrow{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--sub)}
+.rrow input.f{flex:1;min-width:0;padding:11px 10px;text-align:center;font-weight:800}
+.rrow .icbtn{padding:11px 12px;font-size:13px;font-weight:700}
 .fnav{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
 .fnav .fb{flex:1;border:0;border-radius:13px;padding:14px 6px;font-size:15px;font-weight:800;background:var(--soft);color:var(--tx)}
 .fnav .fb:disabled{opacity:.35}
@@ -186,6 +189,16 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
   </div>
 
   <p class="err" id="err"></p>
+  <div class="card hide" id="rangeBar" style="margin-bottom:12px;padding:12px 14px">
+    <div class="rrow">
+      <span>नंबर</span>
+      <input class="f" id="rFrom" inputmode="numeric" placeholder="से (जैसे 15)">
+      <span>से</span>
+      <input class="f" id="rTo" inputmode="numeric" placeholder="तक (जैसे 50)">
+      <span>तक</span>
+      <button class="icbtn" id="rClear" type="button">सभी</button>
+    </div>
+  </div>
   <div class="card" id="list"></div>
 </div>
 
@@ -327,8 +340,15 @@ $('eye').onclick=()=>{const p=$('pw');p.type=p.type==='password'?'text':'passwor
 /* ---- मुख्य ---- */
 const otpState={};
 let menuId=null;
-let focusMode=false,focusId='',lastFocusIdx=0;
-try{focusMode=localStorage.getItem('fm')==='1';focusId=localStorage.getItem('fid')||''}catch(e){}
+let focusMode=false,focusId='',lastFocusIdx=0,rFrom='',rTo='';
+function focusOrder(){
+  const o=sortedItems().reverse();           // नीचे (छोटा नंबर) से ऊपर (बड़ा)
+  let a=parseInt(rFrom),b=parseInt(rTo);
+  if(!isNaN(a)&&!isNaN(b)&&a>b)[a,b]=[b,a];
+  if(isNaN(a)&&isNaN(b))return o;
+  return o.filter(x=>{const n=parseInt(x.num);return !isNaN(n)&&(isNaN(a)||n>=a)&&(isNaN(b)||n<=b)});
+}
+try{focusMode=localStorage.getItem('fm')==='1';focusId=localStorage.getItem('fid')||'';rFrom=localStorage.getItem('rf')||'';rTo=localStorage.getItem('rt')||''}catch(e){}
 function cardHtml(it){
   const st=otpState[it.id]||{count:0,latest:'',loaded:false,loading:false};
   return `<div class="mail-entry ${st.count?'has-otp':''}" data-id="${esc(it.id)}">
@@ -357,9 +377,11 @@ function render(){
   $('count').textContent=items.length?items.length+' ईमेल सेव हैं':'अभी कोई ईमेल सेव नहीं';
   $('modeBtn').textContent=focusMode?'📋 सूची':'👁️ एक-एक';
   if(!items.length){$('list').innerHTML='<div class="empty">ऊपर से अपना पहला ईमेल जोड़ें ✨</div>';return}
+  $('rangeBar').classList.toggle('hide',!focusMode);
   if(!focusMode&&pollId)stopPoll();
   if(focusMode){
-    const order=sortedItems().reverse(); // नीचे (छोटा नंबर) से ऊपर (बड़ा नंबर)
+    const order=focusOrder();
+    if(!order.length){stopPoll();$('list').innerHTML='<div class="empty">इस नंबर-रेंज में कोई ईमेल नहीं है</div>';return}
     let i=order.findIndex(x=>x.id===focusId);
     if(i<0){i=Math.min(Math.max(lastFocusIdx,0),order.length-1)}
     focusId=order[i].id;lastFocusIdx=i;try{localStorage.setItem('fid',focusId)}catch(e){}
@@ -579,6 +601,17 @@ $('eSave').onclick=async()=>{
     render();closeEdit();toast('अपडेट हो गया ✓');
   }catch(e){toast(e.message)}
 };
+let rangeT=null;
+function applyRange(){
+  rFrom=$('rFrom').value.trim();rTo=$('rTo').value.trim();
+  try{localStorage.setItem('rf',rFrom);localStorage.setItem('rt',rTo)}catch(e){}
+  const o=focusOrder();
+  if(o.length){focusId=o[0].id;lastFocusIdx=0} // रेंज बदली तो सबसे छोटे नंबर (जैसे 15) से शुरू
+  menuId=null;render();
+}
+['rFrom','rTo'].forEach(k=>$(k).addEventListener('input',()=>{clearTimeout(rangeT);rangeT=setTimeout(applyRange,500)}));
+$('rClear').onclick=()=>{$('rFrom').value='';$('rTo').value='';applyRange()};
+$('rFrom').value=rFrom;$('rTo').value=rTo;
 $('modeBtn').onclick=()=>{
   focusMode=!focusMode;menuId=null;
   try{localStorage.setItem('fm',focusMode?'1':'0')}catch(e){}
@@ -587,7 +620,7 @@ $('modeBtn').onclick=()=>{
 $('list').onclick=async e=>{
   const fnb=e.target.closest('[data-fn]');
   if(fnb){
-    const order=sortedItems().reverse();
+    const order=focusOrder();
     const i=order.findIndex(x=>x.id===focusId);
     const j=fnb.dataset.fn==='next'?i+1:i-1;
     if(order[j]){focusId=order[j].id;menuId=null;render()}
