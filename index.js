@@ -22,8 +22,10 @@ async function pntr(env, path) {
   return r.json();
 }
 
+let SUB_CACHE = "";
 async function subId(env) {
   if (env.SUBDOMAIN_ID) return env.SUBDOMAIN_ID;
+  if (SUB_CACHE) return SUB_CACHE;
   const list = await pntr(env, "/api/subdomains");
   const arr = Array.isArray(list) ? list : list.subdomains || list.data || [];
   const host = String(env.PNTR_DOMAIN || "").toLowerCase();
@@ -32,6 +34,7 @@ async function subId(env) {
     arr.find((s) => JSON.stringify(s).toLowerCase().includes(host)) ||
     arr.find((s) => String(s.name || "").toLowerCase() === label);
   if (!hit) throw new Error("PNTR में यह सबडोमेन नहीं मिला: " + host);
+  SUB_CACHE = hit.id;
   return hit.id;
 }
 
@@ -90,6 +93,23 @@ export default {
         await env.SAVED.put("items", JSON.stringify(items));
         await env.SAVED.delete("h:" + id);
         return J(items);
+      }
+
+      // ईमेल आने तक इंतज़ार: PNTR का सर्वर-साइड long-poll. ईमेल आते ही arrived:true, वरना ~20 सेकंड बाद arrived:false
+      if (url.pathname === "/api/wait") {
+        const addr = (url.searchParams.get("addr") || "").toLowerCase();
+        if (!addr.includes("@")) return J({ error: "पता सही नहीं है" }, 400);
+        let since = url.searchParams.get("since") || "";
+        if (isNaN(new Date(since).getTime())) since = new Date(Date.now() - 120000).toISOString();
+        const sid = await subId(env);
+        const r = await fetch(`${API}/api/subdomains/${sid}/emails/wait`, {
+          method: "POST",
+          headers: { Authorization: "Bearer " + env.PNTR_TOKEN, "content-type": "application/json" },
+          body: JSON.stringify({ recipient: addr, since, timeout_seconds: 20 }),
+        });
+        if (r.status === 408 || r.status === 204) return J({ arrived: false });
+        if (!r.ok) throw new Error("PNTR ने " + r.status + " लौटाया");
+        return J({ arrived: true });
       }
 
       if (url.pathname === "/api/inbox") {

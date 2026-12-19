@@ -399,7 +399,7 @@ function render(){
     let i=order.findIndex(x=>x.id===focusId);
     if(i<0){i=Math.min(Math.max(lastFocusIdx,0),order.length-1)}
     focusId=order[i].id;lastFocusIdx=i;try{localStorage.setItem('fid',focusId)}catch(e){}
-    if(pollId!==focusId)setTimeout(pollCurrent,0);
+    if(pollId!==focusId){pollId=focusId;setTimeout(pollCurrent,0)}
     $('list').innerHTML=`<div class="fnav"><button class="fb" data-fn="prev" ${i===0?'disabled':''}>◀ पिछला</button><div class="fc">${i+1} / ${order.length}</div><button class="fb nx" data-fn="next" ${i===order.length-1?'disabled':''}>अगला ▶</button></div>`+cardHtml(order[i]);
     return;
   }
@@ -407,24 +407,41 @@ function render(){
 }
 
 // एक-एक मोड: सामने वाले कार्ड पर OTP आने तक अपने-आप रिफ्रेश
-let pollTimer=null,pollId=null;
+let pollTimer=null,pollId=null,pollCtl=null,waitFallback=false;
 const hasOtp=id=>{const st=otpState[id];return !!(st&&(st.latest||st.count>0))};
-function stopPoll(){clearTimeout(pollTimer);pollTimer=null;pollId=null}
-function pollCurrent(){
-  clearTimeout(pollTimer);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function stopPoll(){clearTimeout(pollTimer);pollTimer=null;pollId=null;if(pollCtl){try{pollCtl.abort()}catch(e){}pollCtl=null}}
+// टाइमर नहीं: सर्वर से "ईमेल आते ही बताना" कहकर रुके रहते हैं। ईमेल आया तभी रिफ्रेश होता है।
+async function pollCurrent(){
+  if(pollCtl){try{pollCtl.abort()}catch(e){}}
   if(!focusMode||!focusId)return;
-  const id=focusId,t0=Date.now();
-  pollId=id;
-  const tick=async()=>{
-    if(pollId!==id||!focusMode||focusId!==id)return;       // दूसरे कार्ड पर चले गए/मोड बदला
-    if(hasOtp(id))return;                                    // OTP आ गया — कोशिश बंद
-    if(Date.now()-t0>15*60*1000)return;                      // 15 मिनट बाद रुक जाओ (हाथ से रिफ्रेश अब भी चलेगा)
-    const st=otpState[id];
-    if(!document.hidden&&!(st&&st.loading))await refreshOne(id,true);
-    if(pollId!==id||hasOtp(id))return render();              // आ गया तो आखिरी बार कार्ड ताज़ा करो
-    pollTimer=setTimeout(tick,10000);
-  };
-  tick();
+  const id=focusId,t0=Date.now(),ctl=new AbortController();
+  pollId=id;pollCtl=ctl;
+  const it=items.find(x=>x.id===id);if(!it)return;
+  let since=new Date(Date.now()-120000).toISOString();
+  const alive=()=>pollId===id&&focusMode&&focusId===id;
+  if(!hasOtp(id))await refreshOne(id,true);                        // कार्ड खुलते ही एक बार देख लो
+  while(alive()&&!hasOtp(id)&&Date.now()-t0<15*60*1000){            // 15 मिनट बाद रुक जाओ
+    if(document.hidden){await sleep(2000);continue}
+    if(waitFallback){                                               // पुराना Worker हो तो 10 सेकंड वाला तरीका
+      await sleep(10000);if(!alive())return;
+      await refreshOne(id,true);continue;
+    }
+    let r;
+    try{r=await api('/api/wait?addr='+encodeURIComponent(it.addr)+'&since='+encodeURIComponent(since),{signal:ctl.signal})}
+    catch(e){
+      if(!alive())return;
+      if(e.message==='नहीं मिला'){waitFallback=true;continue}       // Worker में /api/wait अभी जुड़ा नहीं
+      await sleep(5000);continue;
+    }
+    if(!alive())return;
+    if(r.arrived){
+      since=new Date().toISOString();                               // यही ईमेल दोबारा न मिले
+      await refreshOne(id,true);
+      if(!hasOtp(id))await sleep(1500);                             // OTP वाला नहीं था तो तेज़ चक्कर न लगे
+    }
+  }
+  if(pollId===id)render();
 }
 async function refreshOne(id,quiet){
   const it=items.find(x=>x.id===id);if(!it)return;
