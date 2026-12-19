@@ -116,16 +116,17 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 .mail-head{display:flex;align-items:center;gap:10px}
 .mail-info{flex:1;min-width:0}
 .mail-title{font-size:17px;font-weight:700;overflow-wrap:anywhere}
-.mail-address{font-size:19px;font-weight:800;color:var(--tx);overflow-wrap:anywhere;margin-top:5px;line-height:1.35;background:var(--soft);border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:10px;padding:7px 9px}
-.otp-count{min-width:34px;height:34px;padding:0 8px;border-radius:11px;display:grid;place-items:center;background:var(--soft);color:var(--sub);font-size:16px;font-weight:800}
+.mail-address{display:block;width:100%;font-size:20px;font-weight:800;color:var(--tx);overflow-wrap:anywhere;margin-top:10px;line-height:1.35;background:var(--soft);border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:12px;padding:11px 12px}
+.otp-count{align-self:flex-start;margin:-8px -8px 0 0;min-width:30px;height:30px;padding:0 8px;border-radius:11px;display:grid;place-items:center;background:var(--soft);color:var(--sub);font-size:16px;font-weight:800}
 .mail-entry.has-otp .otp-count{background:#fee2e2;color:#b4232c}
-.mail-tools{display:flex;gap:5px;margin-top:9px}
+.mail-tools{display:flex;gap:6px;margin-top:10px;align-items:stretch}
 .mail-tools .mini{flex:1}
 .inline-otp{margin-top:10px;min-height:54px;border-radius:14px;background:var(--soft);display:flex;align-items:center;justify-content:center;padding:8px;font-size:30px;font-weight:850;letter-spacing:5px;color:var(--tx)}
 .inline-otp.wait{font-size:13px;letter-spacing:0;color:var(--sub);font-weight:500}
 .inline-otp.found{background:var(--ok);color:var(--okt)}
 .mail-entry.has-otp .inline-otp.found{background:#fee2e2;color:#b4232c}
-.mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}
+.mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;flex:2.4;padding:13px 8px;font-size:14px;border-radius:12px;box-shadow:0 6px 16px rgba(79,70,229,.3)}
+.dice:disabled{opacity:.6}
 </style>
 </head>
 <body>
@@ -273,15 +274,15 @@ function render(){
     return `<div class="mail-entry ${st.count?'has-otp':''}" data-id="${esc(it.id)}">
       <div class="mail-head">
         <div class="av">${esc(it.num)}</div>
-        <div class="mail-info"><div class="mail-title">${esc(it.name)} — ${esc(it.num)}</div><div class="mail-address">${esc(it.addr)}</div></div>
+        <div class="mail-info"><div class="mail-title">${esc(it.name)} — ${esc(it.num)}</div></div>
         <div class="otp-count" title="OTP आने की संख्या">${st.count}</div>
       </div>
+      <div class="mail-address">${esc(it.addr)}</div>
       <div class="mail-tools">
-        <button class="mini refresh-one" data-r="${esc(it.id)}" ${st.loading?'disabled':''}>${st.loading?'⏳ देख रहे हैं…':'🔄 OTP रिफ्रेश'}</button>
         <button class="mini" data-e="${esc(it.id)}">✏️ बदलें</button>
-        <button class="mini" data-c="${esc(it.addr)}">📋 कॉपी</button>
-        <button class="mini" data-send="${esc(it.addr)}" style="display:none">📤 सेंड</button>
+        <button class="mini" data-send="${esc(it.addr)}">📤 सेंड</button>
         <button class="mini del" data-d="${esc(it.id)}">🗑️</button>
+        <button class="mini refresh-one" data-r="${esc(it.id)}" ${st.loading?'disabled':''}>${st.loading?'⏳ देख रहे हैं…':'🔄 OTP रिफ्रेश'}</button>
       </div>
       <div class="inline-otp ${st.latest?'found':(st.loaded?'wait':'wait')}">${st.latest?esc(st.latest):(st.loaded?'अभी OTP नहीं आया':'OTP देखने के लिए रिफ्रेश करें')}</div>
     </div>`;
@@ -334,22 +335,47 @@ function niceName(){
   }
   return name;
 }
-function freshName(){
-  for(let i=0;i<30;i++){
-    const u=niceName();
-    if(!items.some(x=>x.addr===(u+'@'+domain).toLowerCase()))return u;
-  }
-  return niceName()+String.fromCharCode(97+(crypto.getRandomValues(new Uint32Array(1))[0]%26));
-}
-$('dice').onclick=()=>{$('fUser').value=freshName()};
-$('saveBtn').onclick=async()=>{
-  let u=$('fUser').value.trim().toLowerCase().replace(/\s+/g,'');
-  if(!u)u=freshName();
-  const addr=u.includes('@')?u:u+'@'+domain;
+// जाँच: इस ईमेल पर पहले से कोई मैसेज/OTP आया है? (true = आया है, false = साफ़, null = जाँच नहीं हो पाई)
+async function hasMail(u){
+  const addr=(u+'@'+domain).toLowerCase();
   try{
+    const j=await api('/api/inbox?id='+encodeURIComponent('chk_'+u)+'&addr='+encodeURIComponent(addr));
+    return (j.messages||[]).length>0 || Number(j.total||0)>0;
+  }catch(e){return null}
+}
+async function freshName(){
+  let last='';
+  for(let i=0;i<40;i++){
+    let u=niceName();
+    if(i>=15)u+=String.fromCharCode(97+(crypto.getRandomValues(new Uint32Array(1))[0]%26)); // नाम खत्म हो जाएँ तो एक अक्षर जोड़ दो
+    last=u;
+    if(items.some(x=>x.addr===(u+'@'+domain).toLowerCase()))continue;
+    const used=await hasMail(u);
+    if(used===false)return u;   // साफ़ ईमेल मिल गया
+    if(used===null)return u;    // जाँच नहीं हो सकी तो रुकें नहीं
+  }
+  return last;
+}
+$('dice').onclick=async()=>{
+  const d=$('dice'),f=$('fUser');
+  if(d.disabled)return;
+  d.disabled=true;const ph=f.placeholder;f.placeholder='साफ़ ईमेल ढूँढ रहे हैं…';
+  try{f.value=await freshName()}finally{d.disabled=false;f.placeholder=ph}
+};
+$('saveBtn').onclick=async()=>{
+  const sb=$('saveBtn');if(sb.disabled)return;
+  let u=$('fUser').value.trim().toLowerCase().replace(/\s+/g,'');
+  sb.disabled=true;
+  try{
+    if(!u){sb.textContent='⏳ साफ़ ईमेल ढूँढ रहे हैं…';u=await freshName()}
+    const addr=u.includes('@')?u:u+'@'+domain;
     items=await api('/api/items',{method:'POST',body:JSON.stringify({addr,name:$('fName').value.trim(),num:$('fNum').value.trim()})});
     $('fUser').value='';$('fNum').value='';$('err').textContent='';render();toast('सेव हो गया ✓');
+    // नया ईमेल बनते ही एक बार OTP अपने-आप रिफ्रेश
+    const made=items.find(x=>x.addr===addr.toLowerCase())||items.find(x=>x.addr===addr);
+    if(made)refreshOne(made.id);
   }catch(e){$('err').textContent=e.message}
+  finally{sb.disabled=false;sb.textContent='💾 सेव करें'}
 };
 let editId=null;
 const closeEdit=()=>{$('modal').classList.add('hide');editId=null};
