@@ -127,6 +127,7 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 .mail-entry.has-otp .inline-otp.found{background:#fee2e2;color:#b4232c}
 .mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;flex:2.4;padding:13px 8px;font-size:14px;border-radius:12px;box-shadow:0 6px 16px rgba(79,70,229,.3)}
 .dice:disabled{opacity:.6}
+.otp-time{align-self:flex-start;margin:-4px 0 0 0;font-size:12px;font-weight:700;color:var(--sub);background:var(--soft);border-radius:999px;padding:4px 9px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -218,6 +219,12 @@ async function copy(t){
     toast('कॉपी हो गया ✓'); return true;
   }catch(e){toast('कॉपी नहीं हुआ');return false}
 }
+function fmtTime(ts){
+  if(!ts)return '';
+  const d=new Date(ts),n=new Date();
+  const t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true});
+  return d.toDateString()===n.toDateString()?t:d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})+', '+t;
+}
 function sendToFloating(email){
   if(!email || !email.includes('@')){toast('ईमेल उपलब्ध नहीं है');return}
   if(window.AndroidFloating && typeof AndroidFloating.showEmail==='function'){
@@ -241,13 +248,17 @@ const nk=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
 const nextNumFor=name=>items.filter(x=>nk(x.name)===nk(name)).reduce((m,x)=>Math.max(m,parseInt(x.num)||0),0)+1;
 // उसी नाम + उसी नंबर वाला पहले से है? (selfId = जिसे बदल रहे हैं, उसे छोड़कर)
 const dupOf=(name,num,selfId)=>items.find(x=>x.id!==selfId&&nk(x.name)===nk(name)&&String(x.num).trim()===String(num).trim());
-// क्रम: पहले नाम के अनुसार (फोन 1, फोन 2, … फोन 10), फिर हर नाम के अंदर नंबर छोटे से बड़ा
-const sortedItems=()=>[...items].sort((a,b)=>{
-  const c=nk(a.name).localeCompare(nk(b.name),'hi',{numeric:true});
-  if(c)return c;
-  const d=(parseInt(a.num)||0)-(parseInt(b.num)||0);
-  return d||String(a.num).localeCompare(String(b.num),undefined,{numeric:true});
-});
+// क्रम: जैसा पहले था (सर्वर का क्रम — नया सबसे ऊपर), नाम की जगहें वैसी ही रहती हैं।
+// बस हर नाम की अपनी जगहों में नंबर बड़े से छोटे (ऊपर बड़ा) सजते हैं।
+const sortedItems=()=>{
+  const out=[...items],slots={};
+  out.forEach((it,i)=>{(slots[nk(it.name)]=slots[nk(it.name)]||[]).push(i)});
+  Object.values(slots).forEach(idx=>{
+    const grp=idx.map(i=>items[i]).sort((x,y)=>(parseInt(y.num)||0)-(parseInt(x.num)||0));
+    idx.forEach((slot,k)=>{out[slot]=grp[k]});
+  });
+  return out;
+};
 
 /* ---- नाम: जो आखिरी बार लिखा, वही याद रहे ---- */
 try{const nm=localStorage.getItem('nm');if(nm!==null)$('fName').value=nm}catch(e){}
@@ -286,6 +297,7 @@ function render(){
       <div class="mail-head">
         <div class="av">${esc(it.num)}</div>
         <div class="mail-info"><div class="mail-title">${esc(it.name)} — ${esc(it.num)}</div></div>
+        ${st.time?`<div class="otp-time" title="आखिरी मैसेज का समय">🕒 ${esc(fmtTime(st.time))}</div>`:''}
         <div class="otp-count" title="OTP आने की संख्या">${st.count}</div>
       </div>
       <div class="mail-address">${esc(it.addr)}</div>
@@ -311,7 +323,8 @@ async function refreshOne(id){
     const latestMsg=found[0];
     const latest=latestMsg?(latestMsg.otps||[])[0]:'';
     // संदेशों की गिनती: जिन संदेशों में OTP मिला, उतनी बार।
-    otpState[id]={count:found.length,latest:String(latest||''),loaded:true,loading:false};
+    const ts=messages.map(m=>new Date(m.date).getTime()).filter(n=>!isNaN(n));
+    otpState[id]={count:found.length,latest:String(latest||''),time:ts.length?Math.max(...ts):0,loaded:true,loading:false};
   }catch(e){
     otpState[id]={...old,loading:false,loaded:true};toast('OTP रिफ्रेश नहीं हुआ: '+e.message);
   }
