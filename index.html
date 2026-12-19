@@ -127,6 +127,11 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 .mail-entry.has-otp .inline-otp.found{background:#fee2e2;color:#b4232c}
 .mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;flex:2.4;padding:13px 8px;font-size:14px;border-radius:12px;box-shadow:0 6px 16px rgba(79,70,229,.3)}
 .dice:disabled{opacity:.6}
+.bulkgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 12px}
+.bulkgrid button{border:0;border-radius:14px;padding:16px 0;font-size:22px;font-weight:800;background:var(--soft);color:var(--tx)}
+.bulkgrid button small{display:block;font-size:11px;font-weight:600;color:var(--sub);margin-top:2px}
+.bulkgrid button:active{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}
+.bulkgrid button:active small{color:#fff}
 .otp-time{align-self:flex-start;margin:-4px 0 0 0;font-size:12px;font-weight:700;color:var(--sub);background:var(--soft);border-radius:999px;padding:4px 9px;white-space:nowrap}
 </style>
 </head>
@@ -189,6 +194,21 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
   <div class="note">पहले प्राप्त किए OTP यहाँ सेव रहते हैं, भले ही 48 घंटे बाद PNTR से संदेश मिट जाएँ।</div>
 </div>
 
+<div id="bulkBg" class="modalbg hide">
+  <div class="sheet">
+    <h2>🎲 कितने ईमेल सेव करने हैं?</h2>
+    <div class="hint" id="bulkInfo" style="margin-top:6px"></div>
+    <div class="bulkgrid">
+      <button data-n="10">10<small>ईमेल</small></button>
+      <button data-n="20">20<small>ईमेल</small></button>
+      <button data-n="30">30<small>ईमेल</small></button>
+      <button data-n="40">40<small>ईमेल</small></button>
+      <button data-n="50">50<small>ईमेल</small></button>
+      <button data-n="1">1<small>डिब्बे में भरो</small></button>
+    </div>
+    <button class="icbtn" id="bulkCancel" style="width:100%;box-shadow:none">रद्द करें</button>
+  </div>
+</div>
 <div id="modal" class="modalbg hide">
   <div class="sheet">
     <h2>✏️ नाम और नंबर बदलें</h2>
@@ -404,11 +424,67 @@ async function freshName(){
   }
   return candidate(true);
 }
-$('dice').onclick=async()=>{
+// एक ही बार में n साफ़ और अलग-अलग नाम
+async function getNames(n){
+  const names=[];
+  const add=u=>{if(u&&!names.includes(u)&&!takenAddr(u))names.push(u)};
+  const now=Date.now();
+  pool=pool.filter(x=>now-x.t<10*60*1000&&!takenAddr(x.u));
+  while(pool.length&&names.length<n)add(pool.shift().u);
+  for(let round=0;names.length<n&&round<40;round++){
+    if(noVerify){while(names.length<n)add(candidate(true));break}
+    const {clean,unknown}=await scanBatch(Math.min(16,Math.max(8,n-names.length+4)),round>=3);
+    clean.forEach(add);
+    if(!clean.length&&unknown.length&&round>=2)unknown.forEach(add);
+  }
+  while(names.length<n)add(candidate(true));
+  return names.slice(0,n);
+}
+async function postItem(addr,name,num){
+  for(let t=0;;t++){
+    try{return await api('/api/items',{method:'POST',body:JSON.stringify({addr,name,num})})}
+    catch(e){if(t>=3||/पासवर्ड/.test(e.message))throw e;await new Promise(r=>setTimeout(r,1200))}
+  }
+}
+async function bulkSave(n){
+  const sb=$('saveBtn'),nmv=$('fName').value.trim();
+  if(sb.disabled)return;
+  sb.disabled=true;$('dice').disabled=true;$('err').textContent='';
+  let ok=0;
+  try{
+    sb.textContent='⏳ '+n+' साफ़ ईमेल ढूँढ रहे हैं…';
+    const names=await getNames(n);
+    let num=parseInt($('fNum').value)||nextNumFor(nmv);
+    for(const u of names){
+      while(dupOf(nmv,String(num)))num++;   // उसी नाम में जो नंबर है उसे छोड़कर अगला
+      sb.textContent='💾 सेव हो रहा है '+(ok+1)+'/'+n;
+      items=await postItem(u+'@'+domain,nmv,String(num));
+      ok++;num++;render();
+    }
+    $('fNum').value='';
+    toast(ok+' ईमेल सेव हो गए ✓');
+  }catch(e){$('err').textContent=(ok?ok+' सेव हुए, फिर रुक गया: ':'')+e.message}
+  finally{sb.disabled=false;$('dice').disabled=false;sb.textContent='💾 सेव करें';render();fillPool()}
+}
+const closeBulk=()=>$('bulkBg').classList.add('hide');
+$('bulkCancel').onclick=closeBulk;
+$('bulkBg').onclick=e=>{
+  if(e.target===$('bulkBg'))return closeBulk();
+  const b=e.target.closest('[data-n]');if(!b)return;
+  const n=+b.dataset.n;closeBulk();
+  if(n===1)fillOne();else bulkSave(n);
+};
+async function fillOne(){
   const d=$('dice'),f=$('fUser');
   if(d.disabled)return;
   d.disabled=true;const ph=f.placeholder;f.placeholder='साफ़ ईमेल ढूँढ रहे हैं…';
   try{f.value=await freshName()}finally{d.disabled=false;f.placeholder=ph}
+}
+$('dice').onclick=()=>{
+  if($('dice').disabled)return;
+  const nm=$('fName').value.trim();
+  $('bulkInfo').textContent='नाम: "'+(nm||'खाली')+'" — नंबर '+(parseInt($('fNum').value)||nextNumFor(nm))+' से आगे क्रम में बनेंगे।';
+  $('bulkBg').classList.remove('hide');
 };
 $('saveBtn').onclick=async()=>{
   const sb=$('saveBtn');if(sb.disabled)return;
