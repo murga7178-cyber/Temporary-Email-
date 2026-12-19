@@ -127,6 +127,9 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
 .mail-entry.has-otp .inline-otp.found{background:var(--ok);color:var(--okt)}
 .mail-entry .mini.refresh-one{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;flex:1;width:100%;padding:18px 10px;font-size:16px;border-radius:14px;box-shadow:0 6px 16px rgba(79,70,229,.3)}
 .dice:disabled{opacity:.6}
+.rt{align-self:flex-start;display:flex;flex-direction:column;align-items:flex-end;gap:3px;margin-top:-4px}
+.rt .otp-time{margin:0}
+.nth{font-size:11px;font-weight:700;color:var(--sub);padding-right:4px}
 .rrow{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--sub)}
 .rrow input.f{flex:1;min-width:0;padding:11px 10px;text-align:center;font-weight:800}
 .rrow .icbtn{padding:11px 12px;font-size:13px;font-weight:700}
@@ -349,13 +352,15 @@ function focusOrder(){
   return o.filter(x=>{const n=parseInt(x.num);return !isNaN(n)&&(isNaN(a)||n>=a)&&(isNaN(b)||n<=b)});
 }
 try{focusMode=localStorage.getItem('fm')==='1';focusId=localStorage.getItem('fid')||'';rFrom=localStorage.getItem('rf')||'';rTo=localStorage.getItem('rt')||''}catch(e){}
+// सबसे पुराना = 1वां, नया बनने पर बढ़ता जाता है (सर्वर में सबसे नया ऊपर रहता है)
+const nthOf=it=>{const i=items.findIndex(x=>x.id===it.id);return i<0?'':items.length-i};
 function cardHtml(it){
   const st=otpState[it.id]||{count:0,latest:'',loaded:false,loading:false};
   return `<div class="mail-entry ${st.count?'has-otp':''}" data-id="${esc(it.id)}">
       <div class="mail-head">
         <div class="av">${esc(it.num)}</div>
-        <div class="mail-info"><div class="mail-title">${esc(it.name)} — ${esc(it.num)}</div></div>
-        ${st.time?`<div class="otp-time" title="आखिरी मैसेज का समय">🕒 ${esc(fmtTime(st.time))}</div>`:''}
+        <div class="mail-info"><div class="mail-title">${esc(it.name)}</div></div>
+        <div class="rt">${st.time?`<div class="otp-time" title="आखिरी मैसेज का समय">🕒 ${esc(fmtTime(st.time))}</div>`:''}<div class="nth" title="कुल में कौन-सा ईमेल">${nthOf(it)}वां</div></div>
         <div class="otp-count" title="OTP आने की संख्या">${st.count}</div>
         <button class="menu-btn ${menuId===it.id?'on':''}" data-m="${esc(it.id)}" aria-label="विकल्प">${menuId===it.id?'▴':'▾'}</button>
       </div>
@@ -535,13 +540,19 @@ async function bulkSave(n){
     sb.textContent='⏳ '+n+' साफ़ ईमेल ढूँढ रहे हैं…';
     const names=await getNames(n);
     let num=parseInt($('fNum').value)||nextNumFor(nmv);
+    const usedNums=[];
     for(const u of names){
       while(dupOf(nmv,String(num)))num++;   // उसी नाम में जो नंबर है उसे छोड़कर अगला
       sb.textContent='💾 सेव हो रहा है '+(ok+1)+'/'+n;
       items=await postItem(u+'@'+domain,nmv,String(num));
-      ok++;num++;render();
+      usedNums.push(num);ok++;num++;render();
     }
     $('fNum').value='';
+    if(usedNums.length){ // एक-एक मोड की रेंज = अभी बने ईमेल (जैसे 51 से 60); बाद में बदल भी सकते हैं
+      rFrom=String(usedNums[0]);rTo=String(usedNums[usedNums.length-1]);
+      $('rFrom').value=rFrom;$('rTo').value=rTo;
+      try{localStorage.setItem('rf',rFrom);localStorage.setItem('rt',rTo)}catch(e){}
+    }
     const first=items.find(x=>x.addr===(names[0]+'@'+domain).toLowerCase());
     if(first){focusId=first.id;try{localStorage.setItem('fid',focusId)}catch(e){}} // एक-एक मोड खोलने पर सबसे पहले नया वाला
     toast(ok+' ईमेल सेव हो गए ✓');
