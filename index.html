@@ -202,6 +202,7 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
     </div>
     <div class="rrow" style="margin-top:10px">
       <button class="icbtn" id="rBatch" type="button" style="flex:2">🎲 आखिरी बैच</button>
+      <button class="icbtn" id="rRen" type="button" style="flex:1">✏️ नाम</button>
       <button class="icbtn" id="rClear" type="button" style="flex:1">सभी</button>
     </div>
   </div>
@@ -237,7 +238,18 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
       <button data-n="50">50<small>ईमेल</small></button>
       <button data-n="1">1<small>डिब्बे में भरो</small></button>
     </div>
+    <button class="icbtn" id="bulkRen" style="width:100%;box-shadow:none;margin-bottom:8px;font-weight:700">✏️ आखिरी बैच का नाम बदलें</button>
     <button class="icbtn" id="bulkCancel" style="width:100%;box-shadow:none">रद्द करें</button>
+  </div>
+</div>
+<div id="renBg" class="modalbg hide">
+  <div class="sheet">
+    <h2>✏️ आखिरी बैच का नाम बदलें</h2>
+    <div class="hint" id="renInfo" style="margin-top:6px"></div>
+    <input class="f" id="renName" placeholder="नया नाम (जैसे फोन 3)" style="margin:14px 0 6px">
+    <p class="err" id="renErr" style="min-height:0;margin:4px 0 8px"></p>
+    <button class="icbtn" id="renGo" style="width:100%;box-shadow:none;margin-bottom:8px;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;border:0;padding:14px;font-size:15px;font-weight:800">बदलें</button>
+    <button class="icbtn" id="renCancel" style="width:100%;box-shadow:none">रद्द करें</button>
   </div>
 </div>
 <div id="modal" class="modalbg hide">
@@ -346,7 +358,7 @@ $('eye').onclick=()=>{const p=$('pw');p.type=p.type==='password'?'text':'passwor
 /* ---- मुख्य ---- */
 const otpState={};
 let menuId=null;
-let focusMode=false,focusId='',lastFocusIdx=0,rFrom='',rTo='',lbF='',lbT='';
+let focusMode=false,focusId='',lastFocusIdx=0,rFrom='',rTo='',lbF='',lbT='',lbIds=[];
 const maxNum=()=>items.reduce((m,x)=>Math.max(m,parseInt(x.num)||0),0);
 function focusOrder(){
   const o=sortedItems().reverse();           // नीचे (छोटा नंबर) से ऊपर (बड़ा)
@@ -355,7 +367,7 @@ function focusOrder(){
   if(isNaN(a)&&isNaN(b))return o;
   return o.filter(x=>{const n=parseInt(x.num);return !isNaN(n)&&(isNaN(a)||n>=a)&&(isNaN(b)||n<=b)});
 }
-try{focusMode=localStorage.getItem('fm')==='1';focusId=localStorage.getItem('fid')||'';rFrom=localStorage.getItem('rf')||'';rTo=localStorage.getItem('rt')||'';lbF=localStorage.getItem('lbf')||'';lbT=localStorage.getItem('lbt')||''}catch(e){}
+try{focusMode=localStorage.getItem('fm')==='1';focusId=localStorage.getItem('fid')||'';rFrom=localStorage.getItem('rf')||'';rTo=localStorage.getItem('rt')||'';lbF=localStorage.getItem('lbf')||'';lbT=localStorage.getItem('lbt')||'';lbIds=JSON.parse(localStorage.getItem('lbi')||'[]')}catch(e){}
 // सबसे पुराना = 1वां, नया बनने पर बढ़ता जाता है (सर्वर में सबसे नया ऊपर रहता है)
 const nthOf=it=>{const i=items.findIndex(x=>x.id===it.id);return i<0?'':items.length-i};
 function cardHtml(it){
@@ -579,6 +591,8 @@ async function bulkSave(n){
       $('rFrom').value=rFrom;$('rTo').value=rTo;$('rTo').dataset.auto='';
       try{localStorage.setItem('rf',rFrom);localStorage.setItem('rt',rTo);localStorage.setItem('lbf',lbF);localStorage.setItem('lbt',lbT)}catch(e){}
     }
+    lbIds=names.slice(0,ok).map(u=>items.find(x=>x.addr===(u+'@'+domain).toLowerCase())).filter(Boolean).map(x=>x.id);
+    try{localStorage.setItem('lbi',JSON.stringify(lbIds))}catch(e){}
     const first=items.find(x=>x.addr===(names[0]+'@'+domain).toLowerCase());
     if(first){focusId=first.id;try{localStorage.setItem('fid',focusId)}catch(e){}} // एक-एक मोड खोलने पर सबसे पहले नया वाला
     toast(ok+' ईमेल सेव हो गए ✓');
@@ -637,6 +651,57 @@ $('eSave').onclick=async()=>{
     items=await api('/api/items',{method:'PUT',body:JSON.stringify({id:editId,name:$('eName').value.trim(),num:$('eNum').value.trim()})});
     render();closeEdit();toast('अपडेट हो गया ✓');
   }catch(e){toast(e.message)}
+};
+// आखिरी 🎲 बैच के ईमेल (पुराने बैच के लिए नंबर-रेंज से अंदाज़ा)
+function lastBatch(){
+  let g=items.filter(x=>lbIds.includes(x.id));
+  if(g.length)return g;
+  if(lbF&&lbT){
+    const a=+lbF,b=+lbT,top=items.find(x=>parseInt(x.num)===b);
+    if(top)g=items.filter(x=>nk(x.name)===nk(top.name)&&parseInt(x.num)>=a&&parseInt(x.num)<=b);
+  }
+  return g;
+}
+async function putName(id,name){
+  for(let t=0;;t++){
+    try{return await api('/api/items',{method:'PUT',body:JSON.stringify({id,name})})}
+    catch(e){if(t>=3||/पासवर्ड/.test(e.message))throw e;await new Promise(r=>setTimeout(r,1200))}
+  }
+}
+function openRename(){
+  const g=lastBatch();
+  if(!g.length){toast('अभी कोई 🎲 बैच नहीं बना');return}
+  const ns=g.map(x=>parseInt(x.num)||0);
+  $('bulkBg').classList.add('hide');
+  $('renInfo').textContent=g.length+' ईमेल (नंबर '+Math.min(...ns)+' – '+Math.max(...ns)+') का नाम एक साथ बदलेगा। नंबर वैसे ही रहेंगे।';
+  $('renName').value=g[0].name;$('renErr').textContent='';
+  $('renBg').classList.remove('hide');
+  setTimeout(()=>{$('renName').focus();$('renName').select()},50);
+}
+$('bulkRen').onclick=openRename;
+$('rRen').onclick=openRename;
+$('renCancel').onclick=()=>$('renBg').classList.add('hide');
+$('renGo').onclick=async()=>{
+  const btn=$('renGo'),name=$('renName').value.trim(),g=lastBatch();
+  if(btn.disabled)return;
+  if(!name){$('renErr').textContent='नाम खाली नहीं हो सकता';return}
+  if(!g.length){$('renBg').classList.add('hide');return}
+  // उसी नाम + उसी नंबर वाला बैच के बाहर पहले से है तो रुको
+  for(const x of g){
+    const d=items.find(y=>!g.includes(y)&&nk(y.name)===nk(name)&&String(y.num).trim()===String(x.num).trim());
+    if(d){$('renErr').textContent='❌ "'+name+'" में नंबर '+x.num+' पहले से है ('+d.addr+'). पहले उसे डिलीट करें।';return}
+  }
+  btn.disabled=true;let done=0;
+  try{
+    for(const x of g){
+      if(x.name===name){done++;continue}
+      btn.textContent='⏳ बदल रहे हैं '+(done+1)+'/'+g.length;
+      items=await putName(x.id,name);done++;render();
+    }
+    $('renBg').classList.add('hide');
+    toast(done+' ईमेल का नाम "'+name+'" हो गया ✓');
+  }catch(e){$('renErr').textContent=(done?done+' बदले, फिर रुक गया: ':'')+e.message}
+  finally{btn.disabled=false;btn.textContent='बदलें';render()}
 };
 let rangeT=null;
 function applyRange(){
