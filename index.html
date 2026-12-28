@@ -212,6 +212,12 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
       items.unshift({m,n:String(n)});
       num.value=n+1;mail.value='';store();draw();
     };
+    window.tmAdd=list=>{
+      let n=parseInt(num.value,10);
+      if(isNaN(n))return false;
+      list.forEach(m=>items.unshift({m,n:String(n++)}));
+      num.value=n;store();draw();return true;
+    };
     draw();
   })();
   </script>
