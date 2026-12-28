@@ -177,6 +177,44 @@ input.f:focus{border-color:var(--ac);background:var(--card)}
   </div>
 
   <a class="btn" href="https://tmaily.com/" style="display:block;box-sizing:border-box;text-align:center;text-decoration:none;margin-bottom:12px">🌐 tmaily खोलें</a>
+  <button type="button" class="btn" id="tmOpen" style="display:block;width:100%;margin-bottom:12px">📝 tmaily सेव लिस्ट</button>
+  <div class="card" id="tmBox" hidden>
+    <input id="tmMail" placeholder="कॉपी किया ईमेल" style="width:100%;box-sizing:border-box;padding:12px">
+    <button type="button" class="btn" id="tmPaste">📋 पेस्ट</button>
+    <input id="tmNum" type="number" placeholder="नंबर" style="width:100%;box-sizing:border-box;padding:12px">
+    <button type="button" class="btn" id="tmSave">💾 सेव</button>
+    <div id="tmList"></div>
+  </div>
+  <script>
+  (()=>{
+    const el=id=>document.getElementById(id), box=el('tmBox'), mail=el('tmMail'), num=el('tmNum');
+    let items=[];
+    try{items=JSON.parse(localStorage.getItem('tmItems'))||[];num.value=localStorage.getItem('tmNext')||''}catch(e){}
+    const store=()=>{try{localStorage.setItem('tmItems',JSON.stringify(items));localStorage.setItem('tmNext',num.value)}catch(e){alert('सेव नहीं हो पाया')}};
+    const draw=()=>{
+      el('tmList').textContent='';
+      items.forEach((it,i)=>{
+        const row=document.createElement('p');row.style.wordBreak='break-all';
+        row.textContent=it.n+' — '+it.m+' ';
+        const add=(t,f)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.style.margin='4px';b.onclick=f;row.appendChild(b)};
+        add('कॉपी',()=>navigator.clipboard.writeText(it.m).catch(()=>prompt('कॉपी करें',it.m)));
+        add('नंबर बदलें',()=>{const v=prompt('नया नंबर',it.n);if(v&&v.trim()){it.n=v.trim();store();draw()}});
+        add('हटाएँ',()=>{if(confirm('हटाना है?')){items.splice(i,1);store();draw()}});
+        el('tmList').appendChild(row);
+      });
+    };
+    el('tmOpen').onclick=()=>{box.hidden=!box.hidden};
+    el('tmPaste').onclick=async()=>{try{mail.value=(await navigator.clipboard.readText()).trim()}catch(e){mail.focus();alert('बॉक्स को दबाकर रखें और पेस्ट करें')}};
+    num.onchange=store;
+    el('tmSave').onclick=()=>{
+      const m=mail.value.trim(), n=parseInt(num.value,10);
+      if(!m||isNaN(n)){alert('ईमेल और नंबर दोनों भरें');return}
+      items.unshift({m,n:String(n)});
+      num.value=n+1;mail.value='';store();draw();
+    };
+    draw();
+  })();
+  </script>
   <div class="card form">
     <h2>➕ नया ईमेल जोड़ें</h2>
     <div class="two">
